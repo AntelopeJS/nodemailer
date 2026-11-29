@@ -17,6 +17,7 @@ import {
   createInitialBatchState,
   createNotSupportedResponse,
   createSuccessResponse,
+  logAcceptance,
   logPreviewUrl,
   PROVIDER_NAME,
   updateBatchState,
@@ -42,7 +43,9 @@ const UNDESCRIBABLE_ERROR_MESSAGE =
 
 export async function Send(params: EmailParams): Promise<EmailResponse> {
   try {
+    const startedAt = Date.now();
     const info = await getTransporter().sendMail(buildMailOptions(params));
+    logAcceptance(info, Date.now() - startedAt);
     logPreviewUrl(info);
     return createSuccessResponse(info);
   } catch (error) {

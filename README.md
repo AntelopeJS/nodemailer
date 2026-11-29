@@ -59,16 +59,21 @@ export default defineConfig({
 });
 ```
 
-| Key             | Description                                                                                                                                             |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `host`          | SMTP host. Required unless `ethereal` is `true`.                                                                                                        |
-| `port`          | SMTP port, as a number. Required unless `ethereal` is `true`.                                                                                           |
-| `secure`        | Use TLS from the start of the connection. Defaults to `true` on port 465 and `false` otherwise.                                                         |
-| `requireTLS`    | Require STARTTLS. Defaults to `true` when `auth` holds credentials and `secure` resolves to `false`. Set to `false` to allow clear-text authentication. |
-| `maxRequeues`   | Times a message is requeued after its SMTP connection closes mid-send, before the send fails. A non-negative integer, `3` by default.                   |
-| `auth`          | Optional SMTP credentials, `{ user, pass }`. Both must be non-empty when set. `null`, `false`, `0` and `""` mean no credentials.                        |
-| `defaults.from` | Sender used when a message has no `from`.                                                                                                               |
-| `ethereal`      | Set to `true` in development to send through a temporary [Ethereal](https://ethereal.email) account instead.                                            |
+| Key                 | Description                                                                                                                                                             |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `host`              | SMTP host. Required unless `ethereal` is `true`.                                                                                                                        |
+| `port`              | SMTP port, as a number. Required unless `ethereal` is `true`.                                                                                                           |
+| `secure`            | Use TLS from the start of the connection. Defaults to `true` on port 465 and `false` otherwise.                                                                         |
+| `requireTLS`        | Require STARTTLS. Defaults to `true` when `auth` holds credentials and `secure` resolves to `false`. Set to `false` to allow clear-text authentication.                 |
+| `maxRequeues`       | Times a message is requeued after its SMTP connection closes mid-send, before the send fails. A non-negative integer, `3` by default.                                   |
+| `connectionTimeout` | Milliseconds to wait for the connection to the SMTP server to open, before the send fails. A positive integer, `10000` by default.                                      |
+| `greetingTimeout`   | Milliseconds to wait for the server's greeting once the connection is open, before the send fails. A positive integer, `10000` by default.                              |
+| `socketTimeout`     | Milliseconds the server may stay silent during a send before it fails. An idle pooled connection is closed after the same time. A positive integer, `30000` by default. |
+| `auth`              | Optional SMTP credentials, `{ user, pass }`. Both must be non-empty when set. `null`, `false`, `0` and `""` mean no credentials.                                        |
+| `defaults.from`     | Sender used when a message has no `from`.                                                                                                                               |
+| `ethereal`          | Set to `true` in development to send through a temporary [Ethereal](https://ethereal.email) account instead.                                                            |
+
+Each message the SMTP server takes logs one line with its Message-ID, how long the server took and the server's answer, where a relay gives its queue id: `[Email] <id@example.com> accepted by the SMTP server in 412 ms: 250 2.0.0 OK: queued as …`. The line names no recipient of its own. A server that does not answer within the three timeouts fails the send, which `Send` reports as a `SEND_FAILED` response.
 
 With `ethereal: true`, the module ignores the other keys, creates an account at startup, logs its address and uses it as the default sender. Each sent message logs a preview URL where you can read it. If the Ethereal account API fails or gives no answer within 10 seconds, the module logs one warning and starts without a transporter, and each send returns a failure.
 
