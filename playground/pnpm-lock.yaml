@@ -9,10 +9,10 @@ importers:
   .:
     dependencies:
       '@antelopejs/interface-core':
-        specifier: '>=0.5.1 <0.6.0'
+        specifier: ~0.5.1
         version: 0.5.1
       '@antelopejs/interface-email':
-        specifier: '>=0.2.2 <0.3.0'
+        specifier: ~0.2.2
         version: 0.2.2(@antelopejs/interface-core@0.5.1)
     devDependencies:
       '@types/node':
