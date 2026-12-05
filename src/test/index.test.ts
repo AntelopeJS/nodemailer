@@ -371,6 +371,9 @@ describe("Email interface", () => {
     assert.deepStrictEqual(transportCall.args[0], {
       pool: true,
       maxRequeues: 3,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 30_000,
       host: ETHEREAL_HOST,
       port: ETHEREAL_PORT,
       secure: false,

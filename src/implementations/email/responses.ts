@@ -38,6 +38,31 @@ function getMessageId(info: SMTPPool.SentMessageInfo): string | undefined {
     : undefined;
 }
 
+const UNNAMED_MESSAGE = "a message";
+const NO_SERVER_ANSWER = "no answer text";
+const SERVER_ANSWER_MAX_LENGTH = 200;
+const NOT_VISIBLE_ASCII = /[^\x21-\x7E]+/g;
+
+function getServerAnswer(info: SMTPPool.SentMessageInfo): string {
+  if (!Object.hasOwn(info, "response") || !isString(info.response)) {
+    return NO_SERVER_ANSWER;
+  }
+  return info.response
+    .replaceAll(NOT_VISIBLE_ASCII, " ")
+    .trim()
+    .slice(0, SERVER_ANSWER_MAX_LENGTH);
+}
+
+/** Logs that the SMTP server took a message: its Message-ID, how long the server took and the server's own answer, where a relay gives its queue id. The answer is kept to one line of visible ASCII with single spaces, 200 characters at most. */
+export function logAcceptance(
+  info: SMTPPool.SentMessageInfo,
+  elapsedMs: number,
+): void {
+  Logging.Info(
+    `${EMAIL_PREFIX} ${getMessageId(info) ?? UNNAMED_MESSAGE} accepted by the SMTP server in ${elapsedMs} ms: ${getServerAnswer(info)}`,
+  );
+}
+
 export function createSuccessResponse(
   info: SMTPPool.SentMessageInfo,
 ): EmailResponse {

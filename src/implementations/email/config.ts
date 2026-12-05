@@ -6,6 +6,14 @@ const ETHEREAL_HOST = "smtp.ethereal.email";
 const ETHEREAL_PORT = 587;
 const SECURE_PORT = 465;
 const DEFAULT_MAX_REQUEUES = 3;
+const DEFAULT_CONNECTION_TIMEOUT_MS = 10_000;
+const DEFAULT_GREETING_TIMEOUT_MS = 10_000;
+const DEFAULT_SOCKET_TIMEOUT_MS = 30_000;
+const TIMEOUT_KEYS = [
+  "connectionTimeout",
+  "greetingTimeout",
+  "socketTimeout",
+] as const;
 const NO_AUTH = new Set([undefined, null, false, 0, ""]);
 
 interface NodemailerAuthConfig {
@@ -25,6 +33,12 @@ export interface NodemailerConfig {
   requireTLS?: boolean;
   /** Times a message is requeued after its SMTP connection closes mid-send, before the send fails. Defaults to 3. A non-negative integer. */
   maxRequeues?: number;
+  /** Milliseconds to wait for the connection to the SMTP server to open, before the send fails. Defaults to 10000. A positive integer. */
+  connectionTimeout?: number;
+  /** Milliseconds to wait for the server's greeting once the connection is open, before the send fails. Defaults to 10000. A positive integer. */
+  greetingTimeout?: number;
+  /** Milliseconds the server may stay silent during a send before it fails. An idle pooled connection is closed after the same time. Defaults to 30000. A positive integer. */
+  socketTimeout?: number;
   auth?: NodemailerAuthConfig;
   defaults?: NodemailerDefaultsConfig;
   ethereal?: boolean;
@@ -74,6 +88,17 @@ function ensurePort(config: NodemailerConfig): number {
   return config.port;
 }
 
+function checkTimeouts(config: NodemailerConfig): void {
+  for (const key of TIMEOUT_KEYS) {
+    const timeout = config[key];
+    if (timeout !== undefined && (!Number.isInteger(timeout) || timeout < 1)) {
+      throw createConfigError(
+        `Invalid config: ${key} must be a positive integer`,
+      );
+    }
+  }
+}
+
 /** Refuses a module config that breaks `NodemailerConfig`: core passes the operator's config to `construct` without checking it. */
 export function CheckConfig(
   config: NodemailerConfig | undefined,
@@ -96,6 +121,7 @@ export function CheckConfig(
       "Invalid config: maxRequeues must be a non-negative integer",
     );
   }
+  checkTimeouts(config);
   const { defaults, auth } = config;
   const from =
     typeof defaults === "object" && defaults !== null
@@ -135,12 +161,27 @@ interface PoolTransportOptions extends SMTPPool.Options {
   maxRequeues: number;
 }
 
+type TransportTimeouts = Required<
+  Pick<NodemailerConfig, (typeof TIMEOUT_KEYS)[number]>
+>;
+
+/** The waits of one SMTP conversation. Nodemailer's own are 2 minutes to connect and 10 minutes of silence, longer than a caller awaiting `Send` can wait. */
+function transportTimeouts(config: NodemailerConfig): TransportTimeouts {
+  return {
+    connectionTimeout:
+      config.connectionTimeout ?? DEFAULT_CONNECTION_TIMEOUT_MS,
+    greetingTimeout: config.greetingTimeout ?? DEFAULT_GREETING_TIMEOUT_MS,
+    socketTimeout: config.socketTimeout ?? DEFAULT_SOCKET_TIMEOUT_MS,
+  };
+}
+
 export function buildEtherealTransportOptions(
   account: EtherealAccount,
 ): PoolTransportOptions {
   return {
     pool: true,
     maxRequeues: DEFAULT_MAX_REQUEUES,
+    ...transportTimeouts({}),
     host: ETHEREAL_HOST,
     port: ETHEREAL_PORT,
     secure: false,
@@ -158,6 +199,7 @@ export function buildStandardTransportOptions(
   const transportOptions: PoolTransportOptions = {
     pool: true,
     maxRequeues: config.maxRequeues ?? DEFAULT_MAX_REQUEUES,
+    ...transportTimeouts(config),
     host: config.host,
     port: config.port,
     secure,
