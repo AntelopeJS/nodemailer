@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.0.17
+
+[compare changes](https://github.com/AntelopeJS/nodemailer/compare/v0.0.16...v0.0.17)
+
+### 🩹 Fixes
+
+- Bound the SMTP waits and log what the server answered ([#105](https://github.com/AntelopeJS/nodemailer/pull/105))
+
+### 📦 Build
+
+- **deps:** Move to tooling-configs 0.10.15 ([#93](https://github.com/AntelopeJS/nodemailer/pull/93))
+- **deps:** Move to core 1.25 and tooling-configs 0.10.18 ([#99](https://github.com/AntelopeJS/nodemailer/pull/99))
+
+### 🏡 Chore
+
+- **deps:** Update dependency @antelopejs/core to v1.24.12 ([#94](https://github.com/AntelopeJS/nodemailer/pull/94))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.10.16 ([#95](https://github.com/AntelopeJS/nodemailer/pull/95))
+- **deps:** Update dependency @types/node to ^22.20.7 ([#98](https://github.com/AntelopeJS/nodemailer/pull/98))
+- **deps:** Update dependency release-it to v21 ([#100](https://github.com/AntelopeJS/nodemailer/pull/100))
+- **deps:** Update dependency sinon to v22 ([#101](https://github.com/AntelopeJS/nodemailer/pull/101))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.10.19 ([#97](https://github.com/AntelopeJS/nodemailer/pull/97))
+- **deps:** Update antelopejs packages ([#102](https://github.com/AntelopeJS/nodemailer/pull/102))
+- **deps:** Update dependency @antelopejs/core to v1.25.3 ([#103](https://github.com/AntelopeJS/nodemailer/pull/103))
+- **deps:** Update antelopejs tooling configs ([#104](https://github.com/AntelopeJS/nodemailer/pull/104))
+- **deps:** Update non-major dependencies ([#107](https://github.com/AntelopeJS/nodemailer/pull/107))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.0.16
 
 [compare changes](https://github.com/AntelopeJS/nodemailer/compare/v0.0.15...v0.0.16)
