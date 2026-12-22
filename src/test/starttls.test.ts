@@ -13,6 +13,7 @@ function isAddressInfo(
 interface PlainSmtpServer {
   port: number;
   commands: string[];
+  messageLines: string[];
   openConnections: () => number;
   close: () => Promise<void>;
 }
@@ -34,7 +35,11 @@ function reply(command: string): string {
   return "250 OK\r\n";
 }
 
-function handleSession(socket: net.Socket, commands: string[]): void {
+function handleSession(
+  socket: net.Socket,
+  commands: string[],
+  messageLines: string[],
+): void {
   let buffer = "";
   let inData = false;
   socket.write("220 plain.test ESMTP\r\n");
@@ -46,7 +51,9 @@ function handleSession(socket: net.Socket, commands: string[]): void {
       buffer = buffer.slice(end + 2);
       if (inData) {
         inData = line !== ".";
-        if (!inData) {
+        if (inData) {
+          messageLines.push(line);
+        } else {
           socket.write("250 Queued\r\n");
         }
       } else {
@@ -62,11 +69,12 @@ function handleSession(socket: net.Socket, commands: string[]): void {
 
 async function startPlainSmtpServer(): Promise<PlainSmtpServer> {
   const commands: string[] = [];
+  const messageLines: string[] = [];
   const sockets = new Set<net.Socket>();
   const server = net.createServer((socket) => {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
-    handleSession(socket, commands);
+    handleSession(socket, commands, messageLines);
   });
   await new Promise<void>((resolve) => {
     server.listen(0, "127.0.0.1", resolve);
@@ -77,6 +85,7 @@ async function startPlainSmtpServer(): Promise<PlainSmtpServer> {
   return {
     port,
     commands,
+    messageLines,
     openConnections: () => sockets.size,
     close: () =>
       new Promise<void>((resolve) => {
@@ -135,6 +144,77 @@ describe("SMTP session without STARTTLS", () => {
     assert.equal(result.success, true);
     assert.equal(authCommands(server).length, 1);
   });
+});
+
+describe("Message the SMTP server receives", () => {
+  let server: PlainSmtpServer;
+
+  beforeEach(async () => {
+    server = await startPlainSmtpServer();
+    await initTransporter({
+      host: "127.0.0.1",
+      port: server.port,
+      secure: false,
+    });
+  });
+
+  afterEach(async () => {
+    destroy();
+    await server.close();
+  });
+
+  function recipients(): string[] {
+    return server.commands.filter((command) => command.startsWith("RCPT TO"));
+  }
+
+  it("carries the envelope, the headers and the text of the mail", async () => {
+    const result = await Send({
+      from: { email: "sender@example.com", name: "Sender" },
+      to: { email: "to@example.com", name: "Doe, John" },
+      bcc: "hidden@example.com",
+      subject: "Order 42",
+      text: "Your order has shipped.",
+    });
+
+    assert.equal(result.success, true);
+    assert.ok(server.commands.includes("MAIL FROM:<sender@example.com>"));
+    assert.deepStrictEqual(recipients(), [
+      "RCPT TO:<to@example.com>",
+      "RCPT TO:<hidden@example.com>",
+    ]);
+    assert.ok(
+      server.messageLines.includes("From: Sender <sender@example.com>"),
+    );
+    assert.ok(server.messageLines.includes('To: "Doe, John" <to@example.com>'));
+    assert.ok(server.messageLines.includes("Subject: Order 42"));
+    assert.ok(server.messageLines.includes("Your order has shipped."));
+    assert.ok(!server.messageLines.join("\n").includes("hidden@example.com"));
+  });
+
+  const DECOY_RECIPIENTS: [string, string, string][] = [
+    [
+      "a quoted local part",
+      '"x@other.example y"@example.com',
+      'RCPT TO:<"x@other.example y"@example.com>',
+    ],
+    [
+      "a nested comment",
+      "(a (b) x@other.example) to@example.com",
+      "RCPT TO:<to@example.com>",
+    ],
+  ];
+  for (const [label, to, command] of DECOY_RECIPIENTS) {
+    it(`never delivers to an address that only appears in ${label}`, async () => {
+      await Send({
+        from: "sender@example.com",
+        to,
+        subject: "Decoy",
+        text: "body",
+      });
+
+      assert.deepStrictEqual(recipients(), [command]);
+    });
+  }
 });
 
 function waitForClose(server: PlainSmtpServer): Promise<void> {

@@ -168,51 +168,30 @@ describe("SMTP timeouts configuration", () => {
     return sandbox.stub(nodemailer, "createTransport").returns(transporter);
   }
 
-  function transportWaits(
-    createTransport: ReturnType<typeof stubCreateTransport>,
-  ): unknown[] {
-    const options = createTransport.getCall(0)?.args[0];
-    assert.ok(
-      options &&
-        "connectionTimeout" in options &&
-        "greetingTimeout" in options &&
-        "socketTimeout" in options,
-      "Expected the three timeouts in the transport options",
-    );
-    return [
-      options.connectionTimeout,
-      options.greetingTimeout,
-      options.socketTimeout,
-    ];
-  }
-
   it("bounds the three waits when the config names none", async () => {
     const createTransport = stubCreateTransport();
 
     await startModule({ config: DEFAULT_CONFIG });
 
-    assert.deepStrictEqual(
-      transportWaits(createTransport),
-      [10_000, 10_000, 30_000],
-    );
+    sinon.assert.calledWithMatch(createTransport, {
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 30_000,
+    });
   });
 
   it("passes configured waits to the transport", async () => {
     const createTransport = stubCreateTransport();
 
-    await startModule({
-      config: {
-        ...DEFAULT_CONFIG,
-        connectionTimeout: 1_000,
-        greetingTimeout: 2_000,
-        socketTimeout: 3_000,
-      },
-    });
+    const waits = {
+      connectionTimeout: 1_000,
+      greetingTimeout: 2_000,
+      socketTimeout: 3_000,
+    };
 
-    assert.deepStrictEqual(
-      transportWaits(createTransport),
-      [1_000, 2_000, 3_000],
-    );
+    await startModule({ config: { ...DEFAULT_CONFIG, ...waits } });
+
+    sinon.assert.calledWithMatch(createTransport, waits);
   });
 
   for (const key of TIMEOUT_KEYS) {
@@ -242,7 +221,9 @@ function sentInfo(
     messageId,
     accepted: [TO_EMAIL],
     rejected: [],
-    pending: [],
+    envelopeTime: 1,
+    messageTime: 1,
+    messageSize: 1,
     response,
   };
 }

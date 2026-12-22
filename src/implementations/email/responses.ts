@@ -26,7 +26,7 @@ function isString(value: unknown): value is string {
 }
 
 export function logPreviewUrl(info: SMTPPool.SentMessageInfo): void {
-  const previewUrl = nodemailer.getTestMessageUrl({ ...info, pending: [] });
+  const previewUrl = nodemailer.getTestMessageUrl(info);
   if (previewUrl) {
     Logging.Info(`${EMAIL_PREFIX} Preview: ${previewUrl}`);
   }
