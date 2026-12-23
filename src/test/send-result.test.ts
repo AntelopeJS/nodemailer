@@ -25,7 +25,9 @@ function createInheritedMessageIdInfo(): SMTPTransport.SentMessageInfo {
     envelope: { from: false as const, to: [TO_EMAIL] },
     accepted: [TO_EMAIL],
     rejected: [],
-    pending: [],
+    envelopeTime: 1,
+    messageTime: 1,
+    messageSize: 1,
     response: "250 OK",
   });
 }

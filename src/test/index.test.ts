@@ -70,7 +70,9 @@ function createSentMessageInfo(
     messageId,
     accepted: [TO_EMAIL],
     rejected: [],
-    pending: [],
+    envelopeTime: 1,
+    messageTime: 1,
+    messageSize: 1,
     response: "250 OK",
   };
 }
@@ -431,12 +433,7 @@ describe("STARTTLS default", () => {
   ): Promise<void> {
     const { createTransport } = stubTransport(sandbox);
     await startModule({ config: { ...DEFAULT_CONFIG, secure: false, auth } });
-    const options = createTransport.getCall(0)?.args[0];
-    assert.ok(
-      options && "requireTLS" in options,
-      "Expected requireTLS in the transport options",
-    );
-    assert.equal(options.requireTLS, expected);
+    sinon.assert.calledWithMatch(createTransport, { requireTLS: expected });
   }
 
   const noCredentials: AuthSetting[] = [null, false, 0, ""];

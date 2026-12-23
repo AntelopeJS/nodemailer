@@ -33,11 +33,11 @@ export interface NodemailerConfig {
   requireTLS?: boolean;
   /** Times a message is requeued after its SMTP connection closes mid-send, before the send fails. Defaults to 3. A non-negative integer. */
   maxRequeues?: number;
-  /** Milliseconds to wait for the connection to the SMTP server to open, before the send fails. Defaults to 10000. A positive integer. */
+  /** Milliseconds the connection to the SMTP server may take to open and be greeted, before the send fails. Defaults to 10000. A positive integer. */
   connectionTimeout?: number;
-  /** Milliseconds to wait for the server's greeting once the connection is open, before the send fails. Defaults to 10000. A positive integer. */
+  /** Milliseconds to wait for the server's greeting once the connection is open, within what is left of `connectionTimeout`, before the send fails. Defaults to 10000. A positive integer. */
   greetingTimeout?: number;
-  /** Milliseconds the server may stay silent during a send before it fails. An idle pooled connection is closed after the same time. Defaults to 30000. A positive integer. */
+  /** Milliseconds the server may stay silent during a send before it fails. An idle pooled connection is closed after the same time, or after 4 minutes when that is shorter. Defaults to 30000. A positive integer. */
   socketTimeout?: number;
   auth?: NodemailerAuthConfig;
   defaults?: NodemailerDefaultsConfig;
@@ -156,11 +156,6 @@ export function validateConfig(
   };
 }
 
-/** `SMTPPool.Options` plus the pool's `maxRequeues`, which `@types/nodemailer` omits. */
-interface PoolTransportOptions extends SMTPPool.Options {
-  maxRequeues: number;
-}
-
 type TransportTimeouts = Required<
   Pick<NodemailerConfig, (typeof TIMEOUT_KEYS)[number]>
 >;
@@ -177,7 +172,7 @@ function transportTimeouts(config: NodemailerConfig): TransportTimeouts {
 
 export function buildEtherealTransportOptions(
   account: EtherealAccount,
-): PoolTransportOptions {
+): SMTPPool.Options {
   return {
     pool: true,
     maxRequeues: DEFAULT_MAX_REQUEUES,
@@ -194,9 +189,9 @@ export function buildEtherealTransportOptions(
 
 export function buildStandardTransportOptions(
   config: StandardNodemailerConfig,
-): PoolTransportOptions {
+): SMTPPool.Options {
   const secure = config.secure ?? config.port === SECURE_PORT;
-  const transportOptions: PoolTransportOptions = {
+  const transportOptions: SMTPPool.Options = {
     pool: true,
     maxRequeues: config.maxRequeues ?? DEFAULT_MAX_REQUEUES,
     ...transportTimeouts(config),
