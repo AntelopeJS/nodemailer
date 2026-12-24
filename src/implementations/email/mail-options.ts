@@ -9,34 +9,36 @@ import type {
 import { getDefaultFrom } from "./transporter";
 
 const REFERENCE_SEPARATOR = " ";
-const ADDRESS_SEPARATOR = ", ";
 const UNKNOWN_RECIPIENT = "unknown-recipient";
 
+type NodemailerAddress = string | { name: string; address: string };
 type NodemailerAttachment = NonNullable<SendMailOptions["attachments"]>[number];
 
 function isAddressString(address: EmailAddress): address is string {
   return typeof address === "string";
 }
 
-function formatAddress(address: EmailAddress): string {
+function formatAddress(address: EmailAddress): NodemailerAddress {
   if (isAddressString(address)) {
     return address;
   }
-  return address.name ? `"${address.name}" <${address.email}>` : address.email;
+  return address.name
+    ? { name: address.name, address: address.email }
+    : address.email;
 }
 
 function formatRequiredAddresses(
   addresses: EmailAddress | EmailAddress[],
-): string {
+): NodemailerAddress | NodemailerAddress[] {
   if (Array.isArray(addresses)) {
-    return addresses.map(formatAddress).join(ADDRESS_SEPARATOR);
+    return addresses.map(formatAddress);
   }
   return formatAddress(addresses);
 }
 
 function formatOptionalAddresses(
   addresses: EmailAddress | EmailAddress[] | undefined,
-): string | undefined {
+): NodemailerAddress | NodemailerAddress[] | undefined {
   if (!addresses) {
     return undefined;
   }

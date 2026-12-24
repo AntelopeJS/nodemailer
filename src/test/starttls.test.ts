@@ -146,6 +146,30 @@ describe("SMTP session without STARTTLS", () => {
   });
 });
 
+const DISPLAY_NAMES: [string, string, string][] = [
+  ["accents", "Zoé Müller", "=?UTF-8?Q?Zo=C3=A9_M=C3=BCller?="],
+  ["an apostrophe", "Pat O'Neil", `"Pat O'Neil"`],
+  ["a comma", "Doe, John", '"Doe, John"'],
+  ["angle brackets", "Ann <x@other.example>", '"Ann <x@other.example>"'],
+  ["double quotes", 'Bob "Bo" Lee', String.raw`"Bob \"Bo\" Lee"`],
+  [
+    "double quotes around an address",
+    'x" <x@other.example>, "y',
+    String.raw`"x\" <x@other.example>, \"y"`,
+  ],
+  ["a trailing backslash", "x\\", String.raw`"x\\"`],
+  [
+    "a line break",
+    "x\r\nBcc: x@other.example",
+    "=?UTF-8?Q?x=0D=0ABcc=3A_x=40other=2Eexample?=",
+  ],
+  [
+    "a line break and double quotes",
+    'x"\r\nBcc: <x@other.example>, "y',
+    "=?UTF-8?Q?x=22=0D=0ABcc=3A_=3Cx=40other=2Eexample?= =?UTF-8?Q?=3E=2C_=22y?=",
+  ],
+];
+
 describe("Message the SMTP server receives", () => {
   let server: PlainSmtpServer;
 
@@ -213,6 +237,49 @@ describe("Message the SMTP server receives", () => {
       });
 
       assert.deepStrictEqual(recipients(), [command]);
+    });
+  }
+
+  function header(name: string): string | undefined {
+    return server.messageLines
+      .join("\n")
+      .replaceAll(/\n(?=[ \t])/g, "")
+      .split("\n")
+      .find((line) => line.startsWith(`${name}: `));
+  }
+
+  for (const [label, name, encodedName] of DISPLAY_NAMES) {
+    it(`keeps a display name with ${label} out of the recipients`, async () => {
+      await Send({
+        from: { email: "sender@example.com", name },
+        to: [{ email: "to@example.com", name }, "second@example.com"],
+        cc: { email: "cc@example.com", name },
+        bcc: [{ email: "hidden@example.com", name }],
+        replyTo: { email: "reply@example.com", name },
+        subject: "Display name",
+        text: "body",
+      });
+
+      assert.deepStrictEqual(recipients(), [
+        "RCPT TO:<to@example.com>",
+        "RCPT TO:<second@example.com>",
+        "RCPT TO:<cc@example.com>",
+        "RCPT TO:<hidden@example.com>",
+      ]);
+      assert.deepStrictEqual(
+        server.commands.filter((command) => command.startsWith("MAIL FROM")),
+        ["MAIL FROM:<sender@example.com>"],
+      );
+      assert.deepStrictEqual(
+        ["From", "To", "Cc", "Bcc", "Reply-To"].map(header),
+        [
+          `From: ${encodedName} <sender@example.com>`,
+          `To: ${encodedName} <to@example.com>, second@example.com`,
+          `Cc: ${encodedName} <cc@example.com>`,
+          undefined,
+          `Reply-To: ${encodedName} <reply@example.com>`,
+        ],
+      );
     });
   }
 });

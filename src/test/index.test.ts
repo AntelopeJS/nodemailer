@@ -224,8 +224,14 @@ describe("Email interface", () => {
     assert.equal(result.provider, "nodemailer");
     assert.equal(result.messageId, MESSAGE_ID);
 
-    assert.equal(options.from, `"${FROM_NAME}" <${FROM_EMAIL}>`);
-    assert.equal(options.to, `"${RECIPIENT_NAME}" <${TO_EMAIL}>`);
+    assert.deepStrictEqual(options.from, {
+      name: FROM_NAME,
+      address: FROM_EMAIL,
+    });
+    assert.deepStrictEqual(options.to, {
+      name: RECIPIENT_NAME,
+      address: TO_EMAIL,
+    });
     assert.equal(options.cc, CC_EMAIL);
     assert.equal(options.bcc, BCC_EMAIL);
     assert.equal(options.replyTo, REPLY_TO_EMAIL);
