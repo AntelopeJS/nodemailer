@@ -44,7 +44,7 @@ export default defineConfig({
       source: {
         type: "package",
         package: "@antelopejs/nodemailer",
-        version: ">=0.0.11 <0.1.0",
+        version: "~0.1.0",
       },
       config: {
         host: "smtp.example.com",

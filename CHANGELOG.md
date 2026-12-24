@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.1.0
+
+[compare changes](https://github.com/AntelopeJS/nodemailer/compare/v0.0.17...v0.1.0)
+
+### 🩹 Fixes
+
+- **deps:** Move to nodemailer 10.6.10 ([#116](https://github.com/AntelopeJS/nodemailer/pull/116))
+- Pass addresses to nodemailer as name and address objects ([#118](https://github.com/AntelopeJS/nodemailer/pull/118))
+
+### 🏡 Chore
+
+- **deps:** Update dependency @antelopejs/core to v1.25.5 ([#108](https://github.com/AntelopeJS/nodemailer/pull/108))
+- **deps:** Update dependency @antelopejs/tooling-configs to ~0.11.0 ([#106](https://github.com/AntelopeJS/nodemailer/pull/106))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.4 ([#109](https://github.com/AntelopeJS/nodemailer/pull/109))
+- **deps:** Update dependency @antelopejs/core to ~1.26.0 ([#111](https://github.com/AntelopeJS/nodemailer/pull/111))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.7 ([#110](https://github.com/AntelopeJS/nodemailer/pull/110))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.9 ([#113](https://github.com/AntelopeJS/nodemailer/pull/113))
+- **deps:** Update antelopejs packages ([#112](https://github.com/AntelopeJS/nodemailer/pull/112))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.10 ([#114](https://github.com/AntelopeJS/nodemailer/pull/114))
+- **deps:** Update antelopejs packages ([#115](https://github.com/AntelopeJS/nodemailer/pull/115))
+- **deps:** Update antelopejs packages ([#117](https://github.com/AntelopeJS/nodemailer/pull/117))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.0.17
 
 [compare changes](https://github.com/AntelopeJS/nodemailer/compare/v0.0.16...v0.0.17)
