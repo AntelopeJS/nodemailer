@@ -1,4 +1,7 @@
+import { buffer } from "node:stream/consumers";
+
 import type { SendMailOptions } from "nodemailer";
+import fetch from "nodemailer/lib/fetch";
 import type {
   Attachment,
   EmailAddress,
@@ -10,6 +13,8 @@ import { getDefaultFrom } from "./transporter";
 
 const REFERENCE_SEPARATOR = " ";
 const UNKNOWN_RECIPIENT = "unknown-recipient";
+const WEB_URL = /^https?:\/\//i;
+const DATA_URL = /^data:/i;
 
 type NodemailerAddress = string | { name: string; address: string };
 type NodemailerAttachment = NonNullable<SendMailOptions["attachments"]>[number];
@@ -55,7 +60,21 @@ export function getFirstRecipient(to: EmailAddress | EmailAddress[]): string {
     : firstRecipient.email;
 }
 
-function mapAttachment(attachment: Attachment): NodemailerAttachment {
+/** Downloads an attachment with Nodemailer's own client and limits. It takes http and https only, and follows no redirect, so the file comes from the host the caller named. */
+async function download(filename: string, url: string): Promise<Buffer> {
+  try {
+    return await buffer(fetch(url, { maxRedirects: 0 }));
+  } catch (cause) {
+    throw new Error(
+      `Attachment "${filename}" could not be downloaded: ${cause instanceof Error ? cause.message : String(cause)}`,
+      { cause },
+    );
+  }
+}
+
+async function mapAttachment(
+  attachment: Attachment,
+): Promise<NodemailerAttachment> {
   const mappedAttachment: NodemailerAttachment = {
     filename: attachment.filename,
   };
@@ -78,12 +97,26 @@ function mapAttachment(attachment: Attachment): NodemailerAttachment {
   }
 
   if ("path" in attachment) {
-    mappedAttachment.path = attachment.path;
+    if (WEB_URL.test(attachment.path)) {
+      mappedAttachment.content = await download(
+        attachment.filename,
+        attachment.path,
+      );
+    } else {
+      mappedAttachment.path = attachment.path;
+    }
     return mappedAttachment;
   }
 
   if ("url" in attachment) {
-    mappedAttachment.path = attachment.url;
+    if (DATA_URL.test(attachment.url)) {
+      mappedAttachment.path = attachment.url;
+    } else {
+      mappedAttachment.content = await download(
+        attachment.filename,
+        attachment.url,
+      );
+    }
   }
 
   return mappedAttachment;
@@ -117,7 +150,9 @@ function assignMailOption<Key extends keyof SendMailOptions>(
   }
 }
 
-export function buildMailOptions(params: EmailParams): SendMailOptions {
+export async function buildMailOptions(
+  params: EmailParams,
+): Promise<SendMailOptions> {
   const mailOptions: SendMailOptions = {
     to: formatRequiredAddresses(params.to),
     subject: params.subject,
@@ -150,7 +185,7 @@ export function buildMailOptions(params: EmailParams): SendMailOptions {
     assignMailOption(
       mailOptions,
       "attachments",
-      params.attachments.map(mapAttachment),
+      await Promise.all(params.attachments.map(mapAttachment)),
     );
   }
 

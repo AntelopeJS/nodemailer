@@ -22,7 +22,7 @@ The AntelopeJS Nodemailer module sends the email interface's messages over SMTP 
 
 The module implements `Send`, `SendBatch`, `SendTemplate`, and `GetCapabilities`. It supports inline templates, attachments, `replyTo`, and priorities. It does not support provider-hosted templates, so `SendTemplate` with a template ID returns a `NOT_SUPPORTED` error.
 
-An attachment given by `url` is downloaded during the send. The send fails when the host's HTTPS certificate is not valid, when the file is larger than 64 MiB, or when the download takes more than 2 minutes.
+An attachment given by `url` is downloaded before the message is sent, and held in memory. The URL is an `http:`, `https:` or `data:` one. The send fails when the host answers with a redirect, when its HTTPS certificate is not valid, when the file is larger than 64 MiB, or when the download takes more than 2 minutes. For a link that redirects, pass the URL it leads to.
 
 ## Install
 
