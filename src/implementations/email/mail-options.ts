@@ -15,6 +15,22 @@ const REFERENCE_SEPARATOR = " ";
 const UNKNOWN_RECIPIENT = "unknown-recipient";
 const WEB_URL = /^https?:\/\//i;
 const DATA_URL = /^data:/i;
+const MESSAGE_TEXTS = [
+  "html",
+  "inReplyTo",
+  "messageId",
+  "priority",
+  "subject",
+  "text",
+] as const;
+const ATTACHMENT_TEXTS = [
+  "cid",
+  "contentType",
+  "encoding",
+  "filename",
+  "path",
+  "url",
+] as const;
 
 type NodemailerAddress = string | { name: string; address: string };
 type NodemailerAttachment = NonNullable<SendMailOptions["attachments"]>[number];
@@ -60,6 +76,31 @@ export function getFirstRecipient(to: EmailAddress | EmailAddress[]): string {
     : firstRecipient.email;
 }
 
+function isText(value: Buffer | string): value is string {
+  return typeof value === "string";
+}
+
+/** Refuses what an untyped caller can pass in the place of a text. Nodemailer reads an object there as an instruction, such as a file to open or a header to write as it is. */
+function checkText(value: string | undefined, field: string): void {
+  if (value && !isText(value)) {
+    throw new TypeError(`${field} must be a string`);
+  }
+}
+
+function checkAttachment(
+  attachment: Partial<Record<(typeof ATTACHMENT_TEXTS)[number], string>> & {
+    content?: Buffer | string;
+  },
+): void {
+  for (const field of ATTACHMENT_TEXTS) {
+    checkText(attachment[field], `attachments: ${field}`);
+  }
+  const { content } = attachment;
+  if (content && !isText(content) && !Buffer.isBuffer(content)) {
+    throw new TypeError("attachments: content must be a string or a Buffer");
+  }
+}
+
 /** Downloads an attachment with Nodemailer's own client and limits. It takes http and https only, and follows no redirect, so the file comes from the host the caller named. */
 async function download(filename: string, url: string): Promise<Buffer> {
   try {
@@ -75,6 +116,7 @@ async function download(filename: string, url: string): Promise<Buffer> {
 async function mapAttachment(
   attachment: Attachment,
 ): Promise<NodemailerAttachment> {
+  checkAttachment(attachment);
   const mappedAttachment: NodemailerAttachment = {
     filename: attachment.filename,
   };
@@ -130,7 +172,7 @@ function mapPriority(
 
 function normalizeReferences(
   references: EmailParams["references"],
-): SendMailOptions["references"] {
+): string | undefined {
   if (!references) {
     return undefined;
   }
@@ -153,6 +195,12 @@ function assignMailOption<Key extends keyof SendMailOptions>(
 export async function buildMailOptions(
   params: EmailParams,
 ): Promise<SendMailOptions> {
+  for (const field of MESSAGE_TEXTS) {
+    checkText(params[field], field);
+  }
+  const references = normalizeReferences(params.references);
+  checkText(references, "references");
+
   const mailOptions: SendMailOptions = {
     to: formatRequiredAddresses(params.to),
     subject: params.subject,
@@ -175,11 +223,7 @@ export async function buildMailOptions(
   assignMailOption(mailOptions, "priority", mapPriority(params.priority));
   assignMailOption(mailOptions, "messageId", params.messageId);
   assignMailOption(mailOptions, "inReplyTo", params.inReplyTo);
-  assignMailOption(
-    mailOptions,
-    "references",
-    normalizeReferences(params.references),
-  );
+  assignMailOption(mailOptions, "references", references);
 
   if (params.attachments && params.attachments.length > 0) {
     assignMailOption(

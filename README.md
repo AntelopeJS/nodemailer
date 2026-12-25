@@ -24,6 +24,8 @@ The module implements `Send`, `SendBatch`, `SendTemplate`, and `GetCapabilities`
 
 An attachment given by `url` is downloaded before the message is sent, and held in memory. The URL is an `http:`, `https:` or `data:` one. The send fails when the host answers with a redirect, when its HTTPS certificate is not valid, when the file is larger than 64 MiB, or when the download takes more than 2 minutes. For a link that redirects, pass the URL it leads to.
 
+Each text of a message, such as `subject`, `html` or an attachment's `filename`, must be a string, and an attachment's `content` a string or a `Buffer`. Any other value fails the send, and the error names the field.
+
 ## Install
 
 ```bash

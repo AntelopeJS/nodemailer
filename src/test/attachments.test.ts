@@ -5,7 +5,11 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import type { Attachment, EmailResponse } from "@antelopejs/interface-email";
+import type {
+  Attachment,
+  EmailParams,
+  EmailResponse,
+} from "@antelopejs/interface-email";
 
 import { destroy } from "..";
 import { initTransporter, Send } from "../implementations/email";
@@ -55,7 +59,7 @@ class Mailbox {
   });
 }
 
-describe("Attachments on the wire", () => {
+describe("What the SMTP server receives", () => {
   let mailbox: Mailbox;
   let files: http.Server;
   let origin: string;
@@ -151,4 +155,31 @@ describe("Attachments on the wire", () => {
     }
     assert.deepEqual(requested, ["/moved.txt", "/moved.txt"]);
   });
+
+  const source = { path: "package.json" };
+  const header = { prepared: true, value: "a\r\nX-Added: yes" };
+  const file = { filename: "a.txt", content: "YQ==", encoding: "base64" };
+  const notText: [string, object][] = [
+    ["html", { html: source }],
+    ["text", { text: { content: source } }],
+    ["subject", { subject: header }],
+    ["messageId", { messageId: header }],
+    ["inReplyTo", { inReplyTo: header }],
+    ["content", { attachments: [{ ...file, content: source }] }],
+    ["content", { attachments: [{ filename: "a.txt", content: source }] }],
+    ["contentType", { attachments: [{ ...file, contentType: header }] }],
+  ];
+  for (const [field, values] of notText) {
+    it(`refuses ${JSON.stringify(values)}, naming ${field}`, async () => {
+      const params: EmailParams = {
+        from: "sender@example.com",
+        to: "to@example.com",
+        subject: "Not text",
+        text: "body",
+      };
+      Object.assign(params, values);
+
+      assertNothingSent(await Send(params), new RegExp(`${field} must be a `));
+    });
+  }
 });
