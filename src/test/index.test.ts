@@ -31,7 +31,7 @@ const FROM_NAME = "Sender";
 const RECIPIENT_NAME = "Receiver";
 const BASE64_CONTENT = "SGVsbG8=";
 const BUFFER_CONTENT = "Buffer content";
-const URL_ATTACHMENT = "https://example.com/logo.png";
+const URL_ATTACHMENT = "data:image/png;base64,iVBORw0KGgo=";
 const REFERENCE_A = "reference-a";
 const REFERENCE_B = "reference-b";
 const ETHEREAL_USER = "ethereal@example.com";

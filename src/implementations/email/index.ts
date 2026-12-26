@@ -43,8 +43,10 @@ const UNDESCRIBABLE_ERROR_MESSAGE =
 
 export async function Send(params: EmailParams): Promise<EmailResponse> {
   try {
+    const transporter = getTransporter();
+    const mailOptions = await buildMailOptions(params);
     const startedAt = Date.now();
-    const info = await getTransporter().sendMail(buildMailOptions(params));
+    const info = await transporter.sendMail(mailOptions);
     logAcceptance(info, Date.now() - startedAt);
     logPreviewUrl(info);
     return createSuccessResponse(info);
