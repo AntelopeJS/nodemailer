@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.1.1
+
+[compare changes](https://github.com/AntelopeJS/nodemailer/compare/v0.1.0...v0.1.1)
+
+### 🩹 Fixes
+
+- Download url attachments and check the texts of a message ([#120](https://github.com/AntelopeJS/nodemailer/pull/120))
+
+### 🏡 Chore
+
+- **deps:** Update antelopejs packages ([#119](https://github.com/AntelopeJS/nodemailer/pull/119))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.1.0
 
 [compare changes](https://github.com/AntelopeJS/nodemailer/compare/v0.0.17...v0.1.0)
