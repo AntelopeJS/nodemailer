@@ -256,7 +256,12 @@ describe("Acceptance log line", () => {
     const logged = sandbox.stub(Logging, "Info");
     await initTransporter(DEFAULT_CONFIG);
 
-    const result = await Send({ to: TO_EMAIL, subject: "Log", text: "body" });
+    const result = await Send({
+      from: "sender@example.com",
+      to: TO_EMAIL,
+      subject: "Log",
+      text: "body",
+    });
 
     assert.equal(result.success, true);
     return logged.getCalls().map((call) => String(call.args[0]));

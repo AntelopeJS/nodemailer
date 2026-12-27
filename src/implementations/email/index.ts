@@ -7,23 +7,30 @@ import type {
   ProviderFeatures,
   TemplateEmailParams,
 } from "@antelopejs/interface-email";
-import { renderInlineTemplate } from "@antelopejs/interface-email";
 
 import { type NodemailerConfig, validateConfig } from "./config";
-import { buildMailOptions, getFirstRecipient } from "./mail-options";
+import {
+  buildMailOptions,
+  getFirstRecipient,
+  overrideDefaults,
+} from "./mail-options";
 import {
   createBatchMessageResponse,
   createFailureResponse,
   createInitialBatchState,
   createNotSupportedResponse,
+  createPersonalizedResponse,
   createSuccessResponse,
+  getMessageId,
   logAcceptance,
   logPreviewUrl,
+  logRefusedRecipients,
   PROVIDER_NAME,
   updateBatchState,
 } from "./responses";
-import { createTemplateEmailParams, isProviderTemplate } from "./template";
+import { isProviderTemplate, renderMessages } from "./template";
 import {
+  type BodyListener,
   getTransporter,
   initializeEtherealTransporter,
   initializeStandardTransporter,
@@ -42,21 +49,32 @@ const UNDESCRIBABLE_ERROR_MESSAGE =
   "sendMail failed with a value that has no string form";
 
 export async function Send(params: EmailParams): Promise<EmailResponse> {
+  let isBodySent = false;
+  const listener: BodyListener = {
+    onBodySent: () => {
+      isBodySent = true;
+    },
+  };
   try {
     const transporter = getTransporter();
-    const mailOptions = await buildMailOptions(params);
+    const mailOptions = { ...(await buildMailOptions(params)), ...listener };
     const startedAt = Date.now();
     const info = await transporter.sendMail(mailOptions);
     logAcceptance(info, Date.now() - startedAt);
+    logRefusedRecipients(info);
     logPreviewUrl(info);
-    return createSuccessResponse(info);
+    return createSuccessResponse(getMessageId(info));
   } catch (error) {
     try {
       return createFailureResponse(
-        error instanceof Error ? error.message : String(error),
+        error instanceof Error ? error : new Error(String(error)),
+        isBodySent,
       );
     } catch {
-      return createFailureResponse(UNDESCRIBABLE_ERROR_MESSAGE);
+      return createFailureResponse(
+        new Error(UNDESCRIBABLE_ERROR_MESSAGE),
+        isBodySent,
+      );
     }
   }
 }
@@ -68,7 +86,7 @@ export async function SendBatch(
   const state = createInitialBatchState();
 
   for (const [index, message] of params.messages.entries()) {
-    const mergedParams: EmailParams = { ...params.defaults, ...message };
+    const mergedParams = overrideDefaults(params.defaults, message);
     const result = await Send(mergedParams);
     const recipient = getFirstRecipient(mergedParams.to);
 
@@ -98,17 +116,21 @@ export async function SendTemplate(
     return createNotSupportedResponse();
   }
 
-  const renderedTemplate = renderInlineTemplate(
-    params.template.content,
-    params.variables ?? {},
-  );
-  const templateParams = createTemplateEmailParams(
-    params,
-    params.template,
-    renderedTemplate,
-  );
+  let messages: EmailParams[];
+  try {
+    messages = renderMessages(params, params.template);
+  } catch (error) {
+    return createFailureResponse(
+      error instanceof Error ? error : new Error(String(error)),
+      false,
+    );
+  }
 
-  return Send(templateParams);
+  const [only, ...others] = messages;
+  if (only && others.length === 0) {
+    return Send(only);
+  }
+  return createPersonalizedResponse(await SendBatch({ messages }));
 }
 
 function getProviderFeatures(): ProviderFeatures {

@@ -1,7 +1,9 @@
 import { buffer } from "node:stream/consumers";
 
 import type { SendMailOptions } from "nodemailer";
+import addressparser from "nodemailer/lib/addressparser";
 import fetch from "nodemailer/lib/fetch";
+import { parseDataURI } from "nodemailer/lib/shared";
 import type {
   Attachment,
   EmailAddress,
@@ -15,6 +17,10 @@ const REFERENCE_SEPARATOR = " ";
 const UNKNOWN_RECIPIENT = "unknown-recipient";
 const WEB_URL = /^https?:\/\//i;
 const DATA_URL = /^data:/i;
+const HTTP_CLIENT_ERROR_MIN = 400;
+const HTTP_CLIENT_ERROR_MAX = 499;
+/** Request Timeout and Too Many Requests: the client errors that a later request may not get. */
+const PASSING_CLIENT_ERRORS = new Set([408, 429]);
 const MESSAGE_TEXTS = [
   "html",
   "inReplyTo",
@@ -34,6 +40,27 @@ const ATTACHMENT_TEXTS = [
 
 type NodemailerAddress = string | { name: string; address: string };
 type NodemailerAttachment = NonNullable<SendMailOptions["attachments"]>[number];
+type AttachmentFields = Partial<
+  Record<(typeof ATTACHMENT_TEXTS)[number], string>
+> & {
+  content?: Buffer | string;
+};
+type AttachmentSource = Pick<
+  NodemailerAttachment,
+  "content" | "contentType" | "encoding" | "path"
+>;
+
+/** A message that fails the same way each time it is sent. */
+export class UnsendableError extends Error {}
+
+/** Puts `own` over `defaults`. A field that `own` leaves `undefined` keeps its default. */
+export function overrideDefaults<Fields extends object>(
+  defaults: Partial<Fields> | undefined,
+  own: Fields,
+): Fields {
+  const given = Object.entries(own).filter(([, value]) => value !== undefined);
+  return { ...own, ...defaults, ...Object.fromEntries(given) };
+}
 
 function isAddressString(address: EmailAddress): address is string {
   return typeof address === "string";
@@ -46,6 +73,12 @@ function formatAddress(address: EmailAddress): NodemailerAddress {
   return address.name
     ? { name: address.name, address: address.email }
     : address.email;
+}
+
+/** Nodemailer sends a message whose sender holds no address, such as a bare name, from the null sender. */
+function holdsAddress(sender: NodemailerAddress): boolean {
+  const text = isText(sender) ? sender : sender.address;
+  return addressparser(text, { flatten: true }).some(({ address }) => address);
 }
 
 function formatRequiredAddresses(
@@ -76,92 +109,101 @@ export function getFirstRecipient(to: EmailAddress | EmailAddress[]): string {
     : firstRecipient.email;
 }
 
-function isText(value: Buffer | string): value is string {
+export function isText(value: Buffer | NodemailerAddress): value is string {
   return typeof value === "string";
 }
 
 /** Refuses what an untyped caller can pass in the place of a text. Nodemailer reads an object there as an instruction, such as a file to open or a header to write as it is. */
 function checkText(value: string | undefined, field: string): void {
   if (value && !isText(value)) {
-    throw new TypeError(`${field} must be a string`);
+    throw new UnsendableError(`${field} must be a string`);
   }
 }
 
-function checkAttachment(
-  attachment: Partial<Record<(typeof ATTACHMENT_TEXTS)[number], string>> & {
-    content?: Buffer | string;
-  },
-): void {
+function checkAttachment(attachment: AttachmentFields): void {
   for (const field of ATTACHMENT_TEXTS) {
     checkText(attachment[field], `attachments: ${field}`);
   }
   const { content } = attachment;
   if (content && !isText(content) && !Buffer.isBuffer(content)) {
-    throw new TypeError("attachments: content must be a string or a Buffer");
+    throw new UnsendableError(
+      "attachments: content must be a string or a Buffer",
+    );
   }
+}
+
+/** Tells whether the same URL would fail again: it is no web address, or the host refused the request itself. */
+function isPermanentFailure(
+  url: string,
+  statusCode: number | undefined,
+): boolean {
+  if (statusCode === undefined) {
+    return !WEB_URL.test(url);
+  }
+  return (
+    statusCode >= HTTP_CLIENT_ERROR_MIN &&
+    statusCode <= HTTP_CLIENT_ERROR_MAX &&
+    !PASSING_CLIENT_ERRORS.has(statusCode)
+  );
 }
 
 /** Downloads an attachment with Nodemailer's own client and limits. It takes http and https only, and follows no redirect, so the file comes from the host the caller named. */
 async function download(filename: string, url: string): Promise<Buffer> {
+  const response = fetch(url, { maxRedirects: 0 });
   try {
-    return await buffer(fetch(url, { maxRedirects: 0 }));
+    return await buffer(response);
   } catch (cause) {
-    throw new Error(
-      `Attachment "${filename}" could not be downloaded: ${cause instanceof Error ? cause.message : String(cause)}`,
-      { cause },
+    const message = `Attachment "${filename}" could not be downloaded: ${cause instanceof Error ? cause.message : String(cause)}`;
+    throw isPermanentFailure(url, response.statusCode)
+      ? new UnsendableError(message, { cause })
+      : new Error(message, { cause });
+  }
+}
+
+/** Decodes a data URL here: Nodemailer sends an empty file for one that is malformed or over 50 MiB. */
+function readDataUrl(filename: string, url: string): AttachmentSource {
+  const parsed = parseDataURI(url);
+  if (!parsed) {
+    throw new UnsendableError(
+      `Attachment "${filename}" holds a data URL with no comma before its data`,
     );
   }
+  return { content: parsed.data, contentType: parsed.contentType };
+}
+
+async function readSource(
+  filename: string,
+  { content, encoding, path, url }: AttachmentFields,
+): Promise<AttachmentSource> {
+  if (content !== undefined) {
+    return encoding && isText(content) ? { content, encoding } : { content };
+  }
+  const address = path || url;
+  if (!address) {
+    throw new UnsendableError(
+      `Attachment "${filename}" has no content, path or url`,
+    );
+  }
+  if (DATA_URL.test(address)) {
+    return readDataUrl(filename, address);
+  }
+  if (path && !WEB_URL.test(path)) {
+    return { path };
+  }
+  return { content: await download(filename, address) };
 }
 
 async function mapAttachment(
   attachment: Attachment,
 ): Promise<NodemailerAttachment> {
   checkAttachment(attachment);
-  const mappedAttachment: NodemailerAttachment = {
-    filename: attachment.filename,
+  const { filename, contentType, cid } = attachment;
+  return {
+    filename,
+    ...(await readSource(filename, attachment)),
+    ...(contentType && { contentType }),
+    ...(cid && { cid }),
   };
-  if (attachment.contentType) {
-    mappedAttachment.contentType = attachment.contentType;
-  }
-  if (attachment.cid) {
-    mappedAttachment.cid = attachment.cid;
-  }
-
-  if ("content" in attachment && attachment.content instanceof Buffer) {
-    mappedAttachment.content = attachment.content;
-    return mappedAttachment;
-  }
-
-  if ("content" in attachment && "encoding" in attachment) {
-    mappedAttachment.content = attachment.content;
-    mappedAttachment.encoding = attachment.encoding;
-    return mappedAttachment;
-  }
-
-  if ("path" in attachment) {
-    if (WEB_URL.test(attachment.path)) {
-      mappedAttachment.content = await download(
-        attachment.filename,
-        attachment.path,
-      );
-    } else {
-      mappedAttachment.path = attachment.path;
-    }
-    return mappedAttachment;
-  }
-
-  if ("url" in attachment) {
-    if (DATA_URL.test(attachment.url)) {
-      mappedAttachment.path = attachment.url;
-    } else {
-      mappedAttachment.content = await download(
-        attachment.filename,
-        attachment.url,
-      );
-    }
-  }
-
-  return mappedAttachment;
 }
 
 function mapPriority(
@@ -209,6 +251,11 @@ export async function buildMailOptions(
   const fromAddress = params.from
     ? formatAddress(params.from)
     : getDefaultFrom();
+  if (!fromAddress || !holdsAddress(fromAddress)) {
+    throw new UnsendableError(
+      "The message has no sender: set from, or defaults.from in the module config",
+    );
+  }
 
   assignMailOption(mailOptions, "from", fromAddress);
   assignMailOption(mailOptions, "cc", formatOptionalAddresses(params.cc));

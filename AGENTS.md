@@ -14,7 +14,7 @@ Every `@antelopejs/*` range, in `package.json` and `playground/package.json` ali
 
 ## Tests
 
-- `pnpm test` builds `dist` once, then runs `ajs module test .`. Run the tests through `pnpm test`: the test project has no `installCommand`, so a bare `ajs module test .` loads whatever `dist` already holds. `src/test/antelope.test.ts` (`antelopeJs.test` in `package.json`) loads the built module with a placeholder SMTP config and runs the compiled suites in `dist/test`. The suites stub Nodemailer with sinon, so no SMTP server or network is needed.
+- `pnpm test` builds `dist` once, then runs `ajs module test .`. Run the tests through `pnpm test`: the test project has no `installCommand`, so a bare `ajs module test .` loads whatever `dist` already holds. `src/test/antelope.test.ts` (`antelopeJs.test` in `package.json`) loads the built module with a placeholder SMTP config and runs the compiled suites in `dist/test`. The suites stub Nodemailer with sinon or talk to an SMTP server they start on `127.0.0.1` (`src/test/scripted-server.ts` gives scripted answers), so no other server or network is needed.
 - `pnpm run checks` does not run the playground. Run it with `pnpm install --dir playground`, then `pnpm dev`; it needs network access to Ethereal.
 
 <!-- antelopejs-guardrails:start -->

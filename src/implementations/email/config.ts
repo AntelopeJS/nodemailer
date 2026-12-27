@@ -5,6 +5,7 @@ export const EMAIL_PREFIX = "[Email]";
 const ETHEREAL_HOST = "smtp.ethereal.email";
 const ETHEREAL_PORT = 587;
 const SECURE_PORT = 465;
+const MAX_PORT = 65_535;
 const DEFAULT_MAX_REQUEUES = 3;
 const DEFAULT_CONNECTION_TIMEOUT_MS = 10_000;
 const DEFAULT_GREETING_TIMEOUT_MS = 10_000;
@@ -14,6 +15,7 @@ const TIMEOUT_KEYS = [
   "greetingTimeout",
   "socketTimeout",
 ] as const;
+const FLAGS = new Set([undefined, true, false]);
 const NO_AUTH = new Set([undefined, null, false, 0, ""]);
 
 interface NodemailerAuthConfig {
@@ -66,10 +68,6 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
-function isNumber(value: unknown): value is number {
-  return typeof value === "number";
-}
-
 export function createConfigError(message: string): Error {
   return new Error(`${EMAIL_PREFIX} ${message}`);
 }
@@ -81,11 +79,16 @@ function ensureHost(config: NodemailerConfig): string {
   return config.host;
 }
 
-function ensurePort(config: NodemailerConfig): number {
-  if (!isNumber(config.port)) {
+function ensurePort({ port }: NodemailerConfig): number {
+  if (port === undefined) {
     throw createConfigError("Missing required config: port");
   }
-  return config.port;
+  if (!Number.isInteger(port) || port < 1 || port > MAX_PORT) {
+    throw createConfigError(
+      `Invalid config: port must be an integer from 1 to ${MAX_PORT}`,
+    );
+  }
+  return port;
 }
 
 function checkTimeouts(config: NodemailerConfig): void {
@@ -99,6 +102,12 @@ function checkTimeouts(config: NodemailerConfig): void {
   }
 }
 
+function checkFlag(config: NodemailerConfig, key: "ethereal" | "secure"): void {
+  if (!FLAGS.has(config[key])) {
+    throw createConfigError(`Invalid config: ${key} must be a boolean`);
+  }
+}
+
 /** Refuses a module config that breaks `NodemailerConfig`: core passes the operator's config to `construct` without checking it. */
 export function CheckConfig(
   config: NodemailerConfig | undefined,
@@ -106,12 +115,11 @@ export function CheckConfig(
   if (typeof config !== "object" || config === null) {
     throw createConfigError("Missing configuration");
   }
+  checkFlag(config, "ethereal");
   if (config.ethereal === true) {
     return;
   }
-  if (config.secure !== undefined && typeof config.secure !== "boolean") {
-    throw createConfigError("Invalid config: secure must be a boolean");
-  }
+  checkFlag(config, "secure");
   const { maxRequeues } = config;
   if (
     maxRequeues !== undefined &&

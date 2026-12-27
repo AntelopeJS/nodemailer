@@ -31,7 +31,8 @@ const FROM_NAME = "Sender";
 const RECIPIENT_NAME = "Receiver";
 const BASE64_CONTENT = "SGVsbG8=";
 const BUFFER_CONTENT = "Buffer content";
-const URL_ATTACHMENT = "data:image/png;base64,iVBORw0KGgo=";
+const PNG_CONTENT = "iVBORw0KGgo=";
+const URL_ATTACHMENT = `data:image/png;base64,${PNG_CONTENT}`;
 const REFERENCE_A = "reference-a";
 const REFERENCE_B = "reference-b";
 const ETHEREAL_USER = "ethereal@example.com";
@@ -246,7 +247,11 @@ describe("Email interface", () => {
     assert.equal(Buffer.isBuffer(firstAttachment?.content), true);
     assert.equal(secondAttachment?.encoding, "base64");
     assert.equal(secondAttachment?.content, BASE64_CONTENT);
-    assert.equal(thirdAttachment?.path, URL_ATTACHMENT);
+    assert.deepEqual(
+      thirdAttachment?.content,
+      Buffer.from(PNG_CONTENT, "base64"),
+    );
+    assert.equal(thirdAttachment?.contentType, "image/png");
   });
 
   it("uses configured default sender when sender is missing", async () => {
@@ -391,6 +396,32 @@ describe("Email interface", () => {
 });
 
 describe("Email configuration", () => {
+  it("fails when ethereal given as a text reaches the configured SMTP server", async () => {
+    await assert.rejects(
+      () => startModule({ config: { ...DEFAULT_CONFIG, ethereal: "true" } }),
+      {
+        errors: [
+          new Error("[Email] Invalid config: ethereal must be a boolean"),
+        ],
+      },
+    );
+  });
+
+  it("fails when a port that is no port number starts, or is called missing", async () => {
+    for (const port of [Number.NaN, 0, 70_000, "587"]) {
+      await assert.rejects(
+        () => startModule({ config: { ...DEFAULT_CONFIG, port } }),
+        {
+          errors: [
+            new Error(
+              "[Email] Invalid config: port must be an integer from 1 to 65535",
+            ),
+          ],
+        },
+      );
+    }
+  });
+
   it("refuses a secure flag that is not a boolean", async () => {
     await assert.rejects(
       () => startModule({ config: { ...DEFAULT_CONFIG, secure: "false" } }),
