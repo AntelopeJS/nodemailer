@@ -4,6 +4,7 @@ import type SMTPPool from "nodemailer/lib/smtp-pool";
 import type {
   BatchEmailMessage,
   BatchEmailMessageResponse,
+  BatchEmailResponse,
   EmailError,
   EmailResponse,
   EmailStatus,
@@ -15,6 +16,7 @@ import { UnsendableError } from "./mail-options";
 export const PROVIDER_NAME = "nodemailer";
 const SEND_FAILED_CODE = "SEND_FAILED";
 const NOT_SUPPORTED_CODE = "NOT_SUPPORTED";
+const PARTIAL_FAILURE_CODE = "PARTIAL_FAILURE";
 /** Nodemailer's codes for a message it refuses itself, such as one without a recipient. */
 const REFUSED_MESSAGE_CODES = new Set(["EENVELOPE", "EMESSAGE"]);
 const TEMPLATE_NOT_SUPPORTED_MESSAGE =
@@ -151,6 +153,32 @@ export function createNotSupportedResponse(): EmailResponse {
     message: TEMPLATE_NOT_SUPPORTED_MESSAGE,
     retryable: false,
   });
+}
+
+/** Sums up the messages of one personalized template. A partial failure is not retryable: a retry would send the delivered messages again. */
+export function createPersonalizedResponse({
+  successful,
+  failed,
+  total,
+  responses,
+}: BatchEmailResponse): EmailResponse {
+  const failures = responses.filter(({ success }) => !success);
+  if (failed === 0) {
+    return createSuccessResponse();
+  }
+  const reasons = failures.map(
+    ({ recipient, error }) => `${recipient}: ${error?.message}`,
+  );
+  return createErrorResponse(
+    {
+      code: successful > 0 ? PARTIAL_FAILURE_CODE : SEND_FAILED_CODE,
+      message: `${failed} of ${total} messages failed. ${reasons.join("; ")}`,
+      retryable:
+        successful === 0 &&
+        failures.every(({ error }) => error?.retryable === true),
+    },
+    failures.some(({ status }) => status === "unknown") ? "unknown" : "failed",
+  );
 }
 
 export function createBatchMessageResponse(

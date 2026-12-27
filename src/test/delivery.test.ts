@@ -4,10 +4,11 @@ import { Logging } from "@antelopejs/interface-core/logging";
 import type {
   BatchEmailMessage,
   EmailParams,
+  TemplateEmailParams,
 } from "@antelopejs/interface-email";
 import sinon from "sinon";
 
-import { Send, SendBatch } from "../implementations/email";
+import { Send, SendBatch, SendTemplate } from "../implementations/email";
 import {
   END_OF_BODY,
   HANG_UP,
@@ -113,4 +114,76 @@ describe("Message that goes out", () => {
       assert.equal(server().deliveries.length, 0);
     });
   }
+});
+
+describe("Template with recipientVariables", () => {
+  const server = useScriptedServer();
+  const template: TemplateEmailParams = {
+    from: "sender@example.com",
+    to: ["ada@example.com", { email: "bob@example.com", name: "Bob" }],
+    subject: "Digest",
+    template: { type: "text", content: "Hi {{ name }}, week {{ week }}" },
+    variables: { name: "you", week: 12 },
+    recipientVariables: {
+      "ada@example.com": { name: "Ada", week: undefined },
+    },
+  };
+
+  it("fails when recipients share a message, or get unfilled or erased values", async () => {
+    const response = await SendTemplate(template);
+
+    assert.equal(response.success, true);
+    assert.deepEqual(
+      server().deliveries.map(({ to, body }) => [to, body.split("\n").at(-1)]),
+      [
+        [["ada@example.com"], "Hi Ada, week 12"],
+        [["bob@example.com"], "Hi you, week 12"],
+      ],
+    );
+  });
+
+  it("fails when a partial failure looks like a success, or like something to retry", async () => {
+    server().answers = { "RCPT TO:<bob@": "451 Later" };
+
+    const { success, error } = await SendTemplate(template);
+
+    assert.deepEqual(
+      [success, error?.code, error?.retryable],
+      [false, "PARTIAL_FAILURE", false],
+    );
+    assert.match(
+      error?.message ?? "",
+      /^1 of 2 messages failed\. bob@example\.com: .*451 Later$/,
+    );
+  });
+
+  const refused: [string, Partial<TemplateEmailParams>, RegExp][] = [
+    [
+      "variables of an address outside to go unnoticed",
+      { recipientVariables: { "Ada@example.com": {} } },
+      /names "Ada@example\.com"/,
+    ],
+    [
+      "a cc address gets the message of each recipient",
+      { cc: "cc@example.com" },
+      /each cc and bcc address/,
+    ],
+  ];
+  for (const [label, params, reason] of refused) {
+    it(`fails when ${label}`, async () => {
+      const { error } = await SendTemplate({ ...template, ...params });
+
+      assert.match(error?.message ?? "", reason);
+      assert.equal(server().deliveries.length, 0);
+    });
+  }
+
+  it("fails when a template without a content rejects instead of answering", async () => {
+    const template = { type: "text" as const, content: "" };
+    Object.assign(template, unset("content"));
+
+    const response = await SendTemplate({ to: "to@example.com", template });
+
+    assert.equal(response.error?.message, "template.content must be a string");
+  });
 });

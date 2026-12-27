@@ -7,7 +7,6 @@ import type {
   ProviderFeatures,
   TemplateEmailParams,
 } from "@antelopejs/interface-email";
-import { renderInlineTemplate } from "@antelopejs/interface-email";
 
 import { type NodemailerConfig, validateConfig } from "./config";
 import {
@@ -20,6 +19,7 @@ import {
   createFailureResponse,
   createInitialBatchState,
   createNotSupportedResponse,
+  createPersonalizedResponse,
   createSuccessResponse,
   getMessageId,
   logAcceptance,
@@ -28,7 +28,7 @@ import {
   PROVIDER_NAME,
   updateBatchState,
 } from "./responses";
-import { createTemplateEmailParams, isProviderTemplate } from "./template";
+import { isProviderTemplate, renderMessages } from "./template";
 import {
   type BodyListener,
   getTransporter,
@@ -116,17 +116,21 @@ export async function SendTemplate(
     return createNotSupportedResponse();
   }
 
-  const renderedTemplate = renderInlineTemplate(
-    params.template.content,
-    params.variables ?? {},
-  );
-  const templateParams = createTemplateEmailParams(
-    params,
-    params.template,
-    renderedTemplate,
-  );
+  let messages: EmailParams[];
+  try {
+    messages = renderMessages(params, params.template);
+  } catch (error) {
+    return createFailureResponse(
+      error instanceof Error ? error : new Error(String(error)),
+      false,
+    );
+  }
 
-  return Send(templateParams);
+  const [only, ...others] = messages;
+  if (only && others.length === 0) {
+    return Send(only);
+  }
+  return createPersonalizedResponse(await SendBatch({ messages }));
 }
 
 function getProviderFeatures(): ProviderFeatures {
