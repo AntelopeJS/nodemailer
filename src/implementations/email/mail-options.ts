@@ -1,6 +1,7 @@
 import { buffer } from "node:stream/consumers";
 
 import type { SendMailOptions } from "nodemailer";
+import addressparser from "nodemailer/lib/addressparser";
 import fetch from "nodemailer/lib/fetch";
 import { parseDataURI } from "nodemailer/lib/shared";
 import type {
@@ -65,6 +66,12 @@ function formatAddress(address: EmailAddress): NodemailerAddress {
     : address.email;
 }
 
+/** Nodemailer sends a message whose sender holds no address, such as a bare name, from the null sender. */
+function holdsAddress(sender: NodemailerAddress): boolean {
+  const text = isText(sender) ? sender : sender.address;
+  return addressparser(text, { flatten: true }).some(({ address }) => address);
+}
+
 function formatRequiredAddresses(
   addresses: EmailAddress | EmailAddress[],
 ): NodemailerAddress | NodemailerAddress[] {
@@ -93,7 +100,7 @@ export function getFirstRecipient(to: EmailAddress | EmailAddress[]): string {
     : firstRecipient.email;
 }
 
-export function isText(value: Buffer | string): value is string {
+export function isText(value: Buffer | NodemailerAddress): value is string {
   return typeof value === "string";
 }
 
@@ -235,6 +242,12 @@ export async function buildMailOptions(
   const fromAddress = params.from
     ? formatAddress(params.from)
     : getDefaultFrom();
+  if (!fromAddress || !holdsAddress(fromAddress)) {
+    throw new UnsendableError(
+      "The message has no sender: set from, or defaults.from in the module config",
+    );
+  }
+
   assignMailOption(mailOptions, "from", fromAddress);
   assignMailOption(mailOptions, "cc", formatOptionalAddresses(params.cc));
   assignMailOption(mailOptions, "bcc", formatOptionalAddresses(params.bcc));

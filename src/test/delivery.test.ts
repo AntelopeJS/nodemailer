@@ -49,3 +49,27 @@ describe("Retry advice of a failed send", () => {
     assert.equal(response.error?.retryable, false);
   });
 });
+
+describe("Message that goes out", () => {
+  const server = useScriptedServer();
+
+  const senders: [string, Pick<EmailParams, "from">][] = [
+    ["no sender", {}],
+    ["a name for a sender", { from: "Sender" }],
+    ["an empty sender address", { from: { name: "Sender", email: "" } }],
+  ];
+  for (const [label, from] of senders) {
+    it(`fails when a message with ${label} goes out`, async () => {
+      const response = await Send({
+        ...from,
+        to: "to@example.com",
+        replyTo: "reply@example.com",
+        subject: "S",
+        text: "body",
+      });
+
+      assert.match(response.error?.message ?? "", /has no sender/);
+      assert.equal(server().deliveries.length, 0);
+    });
+  }
+});

@@ -73,7 +73,11 @@ async function useSendMail(
   sandbox.stub(transporter, "sendMail").callsFake(sendMail);
   sandbox.stub(nodemailer, "createTransport").returns(transporter);
   sandbox.stub(nodemailer, "getTestMessageUrl").returns(false);
-  await initTransporter({ host: SMTP_HOST, port: SMTP_PORT });
+  await initTransporter({
+    host: SMTP_HOST,
+    port: SMTP_PORT,
+    defaults: { from: "sender@example.com" },
+  });
 }
 
 describe("Send result", () => {
