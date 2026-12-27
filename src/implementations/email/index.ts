@@ -17,6 +17,7 @@ import {
   createInitialBatchState,
   createNotSupportedResponse,
   createSuccessResponse,
+  getMessageId,
   logAcceptance,
   logPreviewUrl,
   PROVIDER_NAME,
@@ -24,6 +25,7 @@ import {
 } from "./responses";
 import { createTemplateEmailParams, isProviderTemplate } from "./template";
 import {
+  type BodyListener,
   getTransporter,
   initializeEtherealTransporter,
   initializeStandardTransporter,
@@ -42,21 +44,31 @@ const UNDESCRIBABLE_ERROR_MESSAGE =
   "sendMail failed with a value that has no string form";
 
 export async function Send(params: EmailParams): Promise<EmailResponse> {
+  let isBodySent = false;
+  const listener: BodyListener = {
+    onBodySent: () => {
+      isBodySent = true;
+    },
+  };
   try {
     const transporter = getTransporter();
-    const mailOptions = await buildMailOptions(params);
+    const mailOptions = { ...(await buildMailOptions(params)), ...listener };
     const startedAt = Date.now();
     const info = await transporter.sendMail(mailOptions);
     logAcceptance(info, Date.now() - startedAt);
     logPreviewUrl(info);
-    return createSuccessResponse(info);
+    return createSuccessResponse(getMessageId(info));
   } catch (error) {
     try {
       return createFailureResponse(
-        error instanceof Error ? error.message : String(error),
+        error instanceof Error ? error : new Error(String(error)),
+        isBodySent,
       );
     } catch {
-      return createFailureResponse(UNDESCRIBABLE_ERROR_MESSAGE);
+      return createFailureResponse(
+        new Error(UNDESCRIBABLE_ERROR_MESSAGE),
+        isBodySent,
+      );
     }
   }
 }

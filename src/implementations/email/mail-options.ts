@@ -15,6 +15,10 @@ const REFERENCE_SEPARATOR = " ";
 const UNKNOWN_RECIPIENT = "unknown-recipient";
 const WEB_URL = /^https?:\/\//i;
 const DATA_URL = /^data:/i;
+const HTTP_CLIENT_ERROR_MIN = 400;
+const HTTP_CLIENT_ERROR_MAX = 499;
+/** Request Timeout and Too Many Requests: the client errors that a later request may not get. */
+const PASSING_CLIENT_ERRORS = new Set([408, 429]);
 const MESSAGE_TEXTS = [
   "html",
   "inReplyTo",
@@ -34,6 +38,13 @@ const ATTACHMENT_TEXTS = [
 
 type NodemailerAddress = string | { name: string; address: string };
 type NodemailerAttachment = NonNullable<SendMailOptions["attachments"]>[number];
+type AttachmentFields = Partial<
+  Record<(typeof ATTACHMENT_TEXTS)[number], string>
+> & {
+  content?: Buffer | string;
+};
+/** A message that fails the same way each time it is sent. */
+export class UnsendableError extends Error {}
 
 function isAddressString(address: EmailAddress): address is string {
   return typeof address === "string";
@@ -76,40 +87,54 @@ export function getFirstRecipient(to: EmailAddress | EmailAddress[]): string {
     : firstRecipient.email;
 }
 
-function isText(value: Buffer | string): value is string {
+export function isText(value: Buffer | string): value is string {
   return typeof value === "string";
 }
 
 /** Refuses what an untyped caller can pass in the place of a text. Nodemailer reads an object there as an instruction, such as a file to open or a header to write as it is. */
 function checkText(value: string | undefined, field: string): void {
   if (value && !isText(value)) {
-    throw new TypeError(`${field} must be a string`);
+    throw new UnsendableError(`${field} must be a string`);
   }
 }
 
-function checkAttachment(
-  attachment: Partial<Record<(typeof ATTACHMENT_TEXTS)[number], string>> & {
-    content?: Buffer | string;
-  },
-): void {
+function checkAttachment(attachment: AttachmentFields): void {
   for (const field of ATTACHMENT_TEXTS) {
     checkText(attachment[field], `attachments: ${field}`);
   }
   const { content } = attachment;
   if (content && !isText(content) && !Buffer.isBuffer(content)) {
-    throw new TypeError("attachments: content must be a string or a Buffer");
+    throw new UnsendableError(
+      "attachments: content must be a string or a Buffer",
+    );
   }
+}
+
+/** Tells whether the same URL would fail again: it is no web address, or the host refused the request itself. */
+function isPermanentFailure(
+  url: string,
+  statusCode: number | undefined,
+): boolean {
+  if (statusCode === undefined) {
+    return !WEB_URL.test(url);
+  }
+  return (
+    statusCode >= HTTP_CLIENT_ERROR_MIN &&
+    statusCode <= HTTP_CLIENT_ERROR_MAX &&
+    !PASSING_CLIENT_ERRORS.has(statusCode)
+  );
 }
 
 /** Downloads an attachment with Nodemailer's own client and limits. It takes http and https only, and follows no redirect, so the file comes from the host the caller named. */
 async function download(filename: string, url: string): Promise<Buffer> {
+  const response = fetch(url, { maxRedirects: 0 });
   try {
-    return await buffer(fetch(url, { maxRedirects: 0 }));
+    return await buffer(response);
   } catch (cause) {
-    throw new Error(
-      `Attachment "${filename}" could not be downloaded: ${cause instanceof Error ? cause.message : String(cause)}`,
-      { cause },
-    );
+    const message = `Attachment "${filename}" could not be downloaded: ${cause instanceof Error ? cause.message : String(cause)}`;
+    throw isPermanentFailure(url, response.statusCode)
+      ? new UnsendableError(message, { cause })
+      : new Error(message, { cause });
   }
 }
 
@@ -209,7 +234,6 @@ export async function buildMailOptions(
   const fromAddress = params.from
     ? formatAddress(params.from)
     : getDefaultFrom();
-
   assignMailOption(mailOptions, "from", fromAddress);
   assignMailOption(mailOptions, "cc", formatOptionalAddresses(params.cc));
   assignMailOption(mailOptions, "bcc", formatOptionalAddresses(params.bcc));

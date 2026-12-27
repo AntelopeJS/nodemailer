@@ -1,0 +1,51 @@
+import assert from "node:assert";
+
+import type { EmailParams } from "@antelopejs/interface-email";
+
+import { Send } from "../implementations/email";
+import {
+  END_OF_BODY,
+  HANG_UP,
+  SILENCE,
+  useScriptedServer,
+} from "./scripted-server";
+
+const MESSAGE: EmailParams = {
+  from: "sender@example.com",
+  to: "to@example.com",
+  subject: "Delivery",
+  text: "body",
+};
+
+describe("Retry advice of a failed send", () => {
+  const server = useScriptedServer({ socketTimeout: 150 });
+
+  const verdicts: [string, Record<string, string>, string, boolean][] = [
+    ["a refused recipient", { "RCPT TO": "550 No user" }, "failed", false],
+    ["a refused body", { [END_OF_BODY]: "554 Spam" }, "failed", false],
+    ["a deferred recipient", { "RCPT TO": "451 Later" }, "failed", true],
+    ["a deferred body", { [END_OF_BODY]: "451 Later" }, "failed", true],
+    ["silence before the body", { "MAIL FROM": SILENCE }, "failed", true],
+    ["silence after the body", { [END_OF_BODY]: SILENCE }, "unknown", false],
+    ["a hang-up after the body", { [END_OF_BODY]: HANG_UP }, "unknown", false],
+  ];
+  for (const [label, answers, status, retryable] of verdicts) {
+    it(`fails when ${label} is not reported as ${status}, retryable ${retryable}`, async () => {
+      server().answers = answers;
+
+      const response = await Send(MESSAGE);
+
+      assert.deepEqual(
+        [response.success, response.status, response.error?.retryable],
+        [false, status, retryable],
+      );
+    });
+  }
+
+  it("fails when a message without a recipient is reported as retryable", async () => {
+    const response = await Send({ ...MESSAGE, to: [] });
+
+    assert.equal(response.success, false);
+    assert.equal(response.error?.retryable, false);
+  });
+});

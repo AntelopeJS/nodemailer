@@ -1,17 +1,22 @@
 import { Logging } from "@antelopejs/interface-core/logging";
-import nodemailer from "nodemailer";
+import nodemailer, { type NodemailerError } from "nodemailer";
 import type SMTPPool from "nodemailer/lib/smtp-pool";
 import type {
   BatchEmailMessage,
   BatchEmailMessageResponse,
+  EmailError,
   EmailResponse,
+  EmailStatus,
 } from "@antelopejs/interface-email";
 
 import { EMAIL_PREFIX } from "./config";
+import { UnsendableError } from "./mail-options";
 
 export const PROVIDER_NAME = "nodemailer";
 const SEND_FAILED_CODE = "SEND_FAILED";
 const NOT_SUPPORTED_CODE = "NOT_SUPPORTED";
+/** Nodemailer's codes for a message it refuses itself, such as one without a recipient. */
+const REFUSED_MESSAGE_CODES = new Set(["EENVELOPE", "EMESSAGE"]);
 const TEMPLATE_NOT_SUPPORTED_MESSAGE =
   "Provider templates are not supported by nodemailer. Use inline templates instead.";
 
@@ -32,7 +37,9 @@ export function logPreviewUrl(info: SMTPPool.SentMessageInfo): void {
   }
 }
 
-function getMessageId(info: SMTPPool.SentMessageInfo): string | undefined {
+export function getMessageId(
+  info: SMTPPool.SentMessageInfo,
+): string | undefined {
   return Object.hasOwn(info, "messageId") && isString(info.messageId)
     ? info.messageId
     : undefined;
@@ -63,53 +70,69 @@ export function logAcceptance(
   );
 }
 
-export function createSuccessResponse(
-  info: SMTPPool.SentMessageInfo,
-): EmailResponse {
-  const messageId = getMessageId(info);
-  if (messageId === undefined) {
-    return {
-      success: true,
-      status: "sent",
-      timestamp: new Date(),
-      provider: PROVIDER_NAME,
-    };
-  }
+export function createSuccessResponse(messageId?: string): EmailResponse {
   return {
     success: true,
     status: "sent",
-    messageId,
+    ...(messageId !== undefined && { messageId }),
     timestamp: new Date(),
     provider: PROVIDER_NAME,
   };
 }
 
-export function createFailureResponse(message: string): EmailResponse {
+function createErrorResponse(
+  error: EmailError,
+  status: EmailStatus = "failed",
+): EmailResponse {
   return {
     success: false,
-    status: "failed",
-    error: {
-      code: SEND_FAILED_CODE,
-      message,
-      retryable: true,
-    },
+    status,
+    error,
     timestamp: new Date(),
     provider: PROVIDER_NAME,
   };
+}
+
+function isRetryable(error: NodemailerError): boolean {
+  if (error instanceof UnsendableError) {
+    return false;
+  }
+  if (error.responseCode !== undefined) {
+    return error.permanent !== true;
+  }
+  return !REFUSED_MESSAGE_CODES.has(error.code ?? "");
+}
+
+/** Reports a send that threw. Once the whole message went out, only an answer of the server proves that it was refused: without one, a retry could deliver it twice. */
+export function createFailureResponse(
+  failure: NodemailerError,
+  isBodySent: boolean,
+): EmailResponse {
+  const code = SEND_FAILED_CODE;
+  const { message, responseCode } = failure;
+  if (isBodySent && responseCode === undefined) {
+    return createErrorResponse(
+      {
+        code,
+        message: `The SMTP server may have accepted the message: ${message}`,
+        retryable: false,
+      },
+      "unknown",
+    );
+  }
+  return createErrorResponse({
+    code,
+    message,
+    retryable: isRetryable(failure),
+  });
 }
 
 export function createNotSupportedResponse(): EmailResponse {
-  return {
-    success: false,
-    status: "failed",
-    error: {
-      code: NOT_SUPPORTED_CODE,
-      message: TEMPLATE_NOT_SUPPORTED_MESSAGE,
-      retryable: false,
-    },
-    timestamp: new Date(),
-    provider: PROVIDER_NAME,
-  };
+  return createErrorResponse({
+    code: NOT_SUPPORTED_CODE,
+    message: TEMPLATE_NOT_SUPPORTED_MESSAGE,
+    retryable: false,
+  });
 }
 
 export function createBatchMessageResponse(

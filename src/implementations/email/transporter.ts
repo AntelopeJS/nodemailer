@@ -1,5 +1,6 @@
 import { Logging } from "@antelopejs/interface-core/logging";
 import nodemailer, { type Transporter } from "nodemailer";
+import type { MailMessageData, PluginFunction } from "nodemailer/lib/mailer";
 import type SMTPPool from "nodemailer/lib/smtp-pool";
 
 import {
@@ -16,11 +17,32 @@ type SMTPTransporter = Transporter<SMTPPool.SentMessageInfo>;
 const TRANSPORTER_NOT_INITIALIZED = "Transporter is not initialized";
 const ETHEREAL_ACCOUNT_TIMEOUT_MS = 10_000;
 
+/** Mail options that hear when the server was sent the whole message. From then on, a lost answer no longer proves that the message was not delivered. */
+export interface BodyListener {
+  onBodySent: () => void;
+}
+
+function hasBodyListener(
+  data: MailMessageData,
+): data is MailMessageData & BodyListener {
+  return "onBodySent" in data && typeof data.onBodySent === "function";
+}
+
+const reportBodySent: PluginFunction<SMTPPool.SentMessageInfo> = (
+  { data, message },
+  done,
+) => {
+  if (hasBodyListener(data)) {
+    message.processFunc((body) => body.once("end", data.onBodySent));
+  }
+  done();
+};
+
 let transporter: SMTPTransporter | null = null;
 let defaultFrom: string | undefined;
 
 function setTransporter(nextTransporter: SMTPTransporter): void {
-  transporter = nextTransporter;
+  transporter = nextTransporter.use("stream", reportBodySent);
 }
 
 function setDefaultFrom(nextDefaultFrom: string | undefined): void {
