@@ -31,7 +31,8 @@ const FROM_NAME = "Sender";
 const RECIPIENT_NAME = "Receiver";
 const BASE64_CONTENT = "SGVsbG8=";
 const BUFFER_CONTENT = "Buffer content";
-const URL_ATTACHMENT = "data:image/png;base64,iVBORw0KGgo=";
+const PNG_CONTENT = "iVBORw0KGgo=";
+const URL_ATTACHMENT = `data:image/png;base64,${PNG_CONTENT}`;
 const REFERENCE_A = "reference-a";
 const REFERENCE_B = "reference-b";
 const ETHEREAL_USER = "ethereal@example.com";
@@ -246,7 +247,11 @@ describe("Email interface", () => {
     assert.equal(Buffer.isBuffer(firstAttachment?.content), true);
     assert.equal(secondAttachment?.encoding, "base64");
     assert.equal(secondAttachment?.content, BASE64_CONTENT);
-    assert.equal(thirdAttachment?.path, URL_ATTACHMENT);
+    assert.deepEqual(
+      thirdAttachment?.content,
+      Buffer.from(PNG_CONTENT, "base64"),
+    );
+    assert.equal(thirdAttachment?.contentType, "image/png");
   });
 
   it("uses configured default sender when sender is missing", async () => {

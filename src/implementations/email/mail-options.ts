@@ -2,6 +2,7 @@ import { buffer } from "node:stream/consumers";
 
 import type { SendMailOptions } from "nodemailer";
 import fetch from "nodemailer/lib/fetch";
+import { parseDataURI } from "nodemailer/lib/shared";
 import type {
   Attachment,
   EmailAddress,
@@ -43,6 +44,11 @@ type AttachmentFields = Partial<
 > & {
   content?: Buffer | string;
 };
+type AttachmentSource = Pick<
+  NodemailerAttachment,
+  "content" | "contentType" | "encoding" | "path"
+>;
+
 /** A message that fails the same way each time it is sent. */
 export class UnsendableError extends Error {}
 
@@ -138,55 +144,50 @@ async function download(filename: string, url: string): Promise<Buffer> {
   }
 }
 
+/** Decodes a data URL here: Nodemailer sends an empty file for one that is malformed or over 50 MiB. */
+function readDataUrl(filename: string, url: string): AttachmentSource {
+  const parsed = parseDataURI(url);
+  if (!parsed) {
+    throw new UnsendableError(
+      `Attachment "${filename}" holds a data URL with no comma before its data`,
+    );
+  }
+  return { content: parsed.data, contentType: parsed.contentType };
+}
+
+async function readSource(
+  filename: string,
+  { content, encoding, path, url }: AttachmentFields,
+): Promise<AttachmentSource> {
+  if (content !== undefined) {
+    return encoding && isText(content) ? { content, encoding } : { content };
+  }
+  const address = path || url;
+  if (!address) {
+    throw new UnsendableError(
+      `Attachment "${filename}" has no content, path or url`,
+    );
+  }
+  if (DATA_URL.test(address)) {
+    return readDataUrl(filename, address);
+  }
+  if (path && !WEB_URL.test(path)) {
+    return { path };
+  }
+  return { content: await download(filename, address) };
+}
+
 async function mapAttachment(
   attachment: Attachment,
 ): Promise<NodemailerAttachment> {
   checkAttachment(attachment);
-  const mappedAttachment: NodemailerAttachment = {
-    filename: attachment.filename,
+  const { filename, contentType, cid } = attachment;
+  return {
+    filename,
+    ...(await readSource(filename, attachment)),
+    ...(contentType && { contentType }),
+    ...(cid && { cid }),
   };
-  if (attachment.contentType) {
-    mappedAttachment.contentType = attachment.contentType;
-  }
-  if (attachment.cid) {
-    mappedAttachment.cid = attachment.cid;
-  }
-
-  if ("content" in attachment && attachment.content instanceof Buffer) {
-    mappedAttachment.content = attachment.content;
-    return mappedAttachment;
-  }
-
-  if ("content" in attachment && "encoding" in attachment) {
-    mappedAttachment.content = attachment.content;
-    mappedAttachment.encoding = attachment.encoding;
-    return mappedAttachment;
-  }
-
-  if ("path" in attachment) {
-    if (WEB_URL.test(attachment.path)) {
-      mappedAttachment.content = await download(
-        attachment.filename,
-        attachment.path,
-      );
-    } else {
-      mappedAttachment.path = attachment.path;
-    }
-    return mappedAttachment;
-  }
-
-  if ("url" in attachment) {
-    if (DATA_URL.test(attachment.url)) {
-      mappedAttachment.path = attachment.url;
-    } else {
-      mappedAttachment.content = await download(
-        attachment.filename,
-        attachment.url,
-      );
-    }
-  }
-
-  return mappedAttachment;
 }
 
 function mapPriority(
