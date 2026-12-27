@@ -1,6 +1,8 @@
 import assert from "node:assert";
 
+import { Logging } from "@antelopejs/interface-core/logging";
 import type { EmailParams } from "@antelopejs/interface-email";
+import sinon from "sinon";
 
 import { Send } from "../implementations/email";
 import {
@@ -52,6 +54,23 @@ describe("Retry advice of a failed send", () => {
 
 describe("Message that goes out", () => {
   const server = useScriptedServer();
+
+  it("fails when recipients refused beside an accepted one leave no trace", async () => {
+    const warn = sinon.stub(Logging, "Warn");
+    server().answers = { "RCPT TO:<gone@": "550 5.1.1 No such user" };
+
+    const response = await Send({
+      ...MESSAGE,
+      to: ["to@example.com", "gone@example.com"],
+    }).finally(() => warn.restore());
+
+    assert.equal(response.success, true);
+    assert.equal(warn.callCount, 1);
+    assert.match(
+      String(warn.firstCall.args[0]),
+      /^\[Email\] <\S+> was refused for 1 of 2 recipients: 550 5\.1\.1 No such user$/,
+    );
+  });
 
   const senders: [string, Pick<EmailParams, "from">][] = [
     ["no sender", {}],

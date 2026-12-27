@@ -54,10 +54,28 @@ function getServerAnswer(info: SMTPPool.SentMessageInfo): string {
   if (!Object.hasOwn(info, "response") || !isString(info.response)) {
     return NO_SERVER_ANSWER;
   }
-  return info.response
+  return toLogText(info.response);
+}
+
+function toLogText(answer: string): string {
+  return answer
     .replaceAll(NOT_VISIBLE_ASCII, " ")
     .trim()
     .slice(0, SERVER_ANSWER_MAX_LENGTH);
+}
+
+/** Warns that the server took a message but refused some of its recipients, which the response of `Send` cannot say. */
+export function logRefusedRecipients(info: SMTPPool.SentMessageInfo): void {
+  const refused = info.rejectedErrors ?? [];
+  if (refused.length === 0) {
+    return;
+  }
+  const answers = new Set(
+    refused.map(({ response, message }) => toLogText(response ?? message)),
+  );
+  Logging.Warn(
+    `${EMAIL_PREFIX} ${getMessageId(info) ?? UNNAMED_MESSAGE} was refused for ${refused.length} of ${info.accepted.length + refused.length} recipients: ${[...answers].join("; ")}`,
+  );
 }
 
 /** Logs that the SMTP server took a message: its Message-ID, how long the server took and the server's own answer, where a relay gives its queue id. The answer is kept to one line of visible ASCII with single spaces, 200 characters at most. */

@@ -20,6 +20,7 @@ import {
   getMessageId,
   logAcceptance,
   logPreviewUrl,
+  logRefusedRecipients,
   PROVIDER_NAME,
   updateBatchState,
 } from "./responses";
@@ -56,6 +57,7 @@ export async function Send(params: EmailParams): Promise<EmailResponse> {
     const startedAt = Date.now();
     const info = await transporter.sendMail(mailOptions);
     logAcceptance(info, Date.now() - startedAt);
+    logRefusedRecipients(info);
     logPreviewUrl(info);
     return createSuccessResponse(getMessageId(info));
   } catch (error) {
