@@ -22,7 +22,9 @@ The AntelopeJS Nodemailer module sends the email interface's messages over SMTP 
 
 The module implements `Send`, `SendBatch`, `SendTemplate`, and `GetCapabilities`. It supports inline templates, attachments, `replyTo`, and priorities. It does not support provider-hosted templates, so `SendTemplate` with a template ID returns a `NOT_SUPPORTED` error.
 
-An attachment given by `url` is downloaded before the message is sent, and held in memory. The URL is an `http:`, `https:` or `data:` one. The send fails when the host answers with a redirect, when its HTTPS certificate is not valid, when the file is larger than 64 MiB, or when the download takes more than 2 minutes. For a link that redirects, pass the URL it leads to.
+With `recipientVariables`, `SendTemplate` sends each `to` recipient a message of their own, with their variables over the shared ones. Each key must be the address of a `to` recipient, written the same way. With several recipients, the send fails when `cc` or `bcc` is set, because each copy address would get every message. The one response covers all the messages, so it has no `messageId`. When only some messages fail, the error code is `PARTIAL_FAILURE` and the error message names each failed recipient.
+
+An attachment given by `url` is downloaded before the message is sent, and held in memory. The URL is an `http:`, `https:` or `data:` one. The send fails when the host answers with a redirect, when its HTTPS certificate is not valid, when the file is larger than 64 MiB, or when the download takes more than 2 minutes. For a link that redirects, pass the URL it leads to. An attachment with no `content`, `path` or `url` fails the send.
 
 Each text of a message, such as `subject`, `html` or an attachment's `filename`, must be a string, and an attachment's `content` a string or a `Buffer`. Any other value fails the send, and the error names the field.
 
@@ -66,7 +68,7 @@ export default defineConfig({
 | Key                 | Description                                                                                                                                                                                                      |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `host`              | SMTP host. Required unless `ethereal` is `true`.                                                                                                                                                                 |
-| `port`              | SMTP port, as a number. Required unless `ethereal` is `true`.                                                                                                                                                    |
+| `port`              | SMTP port, an integer from 1 to 65535. Required unless `ethereal` is `true`.                                                                                                                                     |
 | `secure`            | Use TLS from the start of the connection. Defaults to `true` on port 465 and `false` otherwise.                                                                                                                  |
 | `requireTLS`        | Require STARTTLS. Defaults to `true` when `auth` holds credentials and `secure` resolves to `false`. Set to `false` to allow clear-text authentication.                                                          |
 | `maxRequeues`       | Times a message is requeued after its SMTP connection closes mid-send, before the send fails. A non-negative integer, `3` by default.                                                                            |
@@ -74,10 +76,12 @@ export default defineConfig({
 | `greetingTimeout`   | Milliseconds to wait for the server's greeting once the connection is open, within what is left of `connectionTimeout`, before the send fails. A positive integer, `10000` by default.                           |
 | `socketTimeout`     | Milliseconds the server may stay silent during a send before it fails. An idle pooled connection is closed after the same time, or after 4 minutes when that is shorter. A positive integer, `30000` by default. |
 | `auth`              | Optional SMTP credentials, `{ user, pass }`. Both must be non-empty when set. `null`, `false`, `0` and `""` mean no credentials.                                                                                 |
-| `defaults.from`     | Sender used when a message has no `from`.                                                                                                                                                                        |
+| `defaults.from`     | Sender used when a message has no `from`. A message whose sender holds no address fails.                                                                                                                         |
 | `ethereal`          | Set to `true` in development to send through a temporary [Ethereal](https://ethereal.email) account instead.                                                                                                     |
 
-Each message the SMTP server takes logs one line with its Message-ID, how long the server took and the server's answer, where a relay gives its queue id: `[Email] <id@example.com> accepted by the SMTP server in 412 ms: 250 2.0.0 OK: queued as …`. The line names no recipient of its own. A server that does not answer within the three timeouts fails the send, which `Send` reports as a `SEND_FAILED` response.
+Each message the SMTP server takes logs one line with its Message-ID, how long the server took and the server's answer, where a relay gives its queue id: `[Email] <id@example.com> accepted by the SMTP server in 412 ms: 250 2.0.0 OK: queued as …`. The line names no recipient of its own. When the server takes a message but refuses some of its recipients, `Send` reports a success, and the module logs a warning with the number of refused recipients and the server's reasons.
+
+A server that does not answer within the three timeouts fails the send, which `Send` reports as a `SEND_FAILED` response.
 
 With `ethereal: true`, the module ignores the other keys, creates an account at startup, logs its address and uses it as the default sender. Each sent message logs a preview URL where you can read it. If the Ethereal account API fails or gives no answer within 10 seconds, the module logs one warning and starts without a transporter, and each send returns a failure.
 
@@ -100,7 +104,9 @@ const result = await Send({
 });
 ```
 
-`result.success` tells you whether the SMTP server accepted the message. On a failure, `result.error` holds the error code and message.
+`result.success` tells you whether the SMTP server accepted the message. On a failure, `result.error` holds the error code and message, and `result.error.retryable` tells you whether the same message can succeed later. It is `false` when the server refused the message for good, with a 5xx reply other than 503, and when the message itself is not valid.
+
+It is also `false` when the connection failed after the whole message went out. The server may have accepted that message, so `result.status` is `unknown` and a retry could deliver it twice.
 
 ## Documentation
 
