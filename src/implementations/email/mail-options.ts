@@ -53,6 +53,15 @@ type AttachmentSource = Pick<
 /** A message that fails the same way each time it is sent. */
 export class UnsendableError extends Error {}
 
+/** Puts `own` over `defaults`. A field that `own` leaves `undefined` keeps its default. */
+export function overrideDefaults<Fields extends object>(
+  defaults: Partial<Fields> | undefined,
+  own: Fields,
+): Fields {
+  const given = Object.entries(own).filter(([, value]) => value !== undefined);
+  return { ...own, ...defaults, ...Object.fromEntries(given) };
+}
+
 function isAddressString(address: EmailAddress): address is string {
   return typeof address === "string";
 }

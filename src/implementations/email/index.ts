@@ -10,7 +10,11 @@ import type {
 import { renderInlineTemplate } from "@antelopejs/interface-email";
 
 import { type NodemailerConfig, validateConfig } from "./config";
-import { buildMailOptions, getFirstRecipient } from "./mail-options";
+import {
+  buildMailOptions,
+  getFirstRecipient,
+  overrideDefaults,
+} from "./mail-options";
 import {
   createBatchMessageResponse,
   createFailureResponse,
@@ -82,7 +86,7 @@ export async function SendBatch(
   const state = createInitialBatchState();
 
   for (const [index, message] of params.messages.entries()) {
-    const mergedParams: EmailParams = { ...params.defaults, ...message };
+    const mergedParams = overrideDefaults(params.defaults, message);
     const result = await Send(mergedParams);
     const recipient = getFirstRecipient(mergedParams.to);
 
