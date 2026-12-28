@@ -10,10 +10,10 @@ importers:
     dependencies:
       '@antelopejs/interface-core':
         specifier: ~0.5.1
-        version: 0.5.6
+        version: 0.5.7
       '@antelopejs/interface-email':
         specifier: ~0.2.2
-        version: 0.2.4(@antelopejs/interface-core@0.5.6)
+        version: 0.2.4(@antelopejs/interface-core@0.5.7)
     devDependencies:
       '@types/node':
         specifier: ^22.20.7
@@ -27,8 +27,8 @@ importers:
 
 packages:
 
-  '@antelopejs/interface-core@0.5.6':
-    resolution: {integrity: sha512-8AENwEI6bNuakjwOBZ/kPtE5DV5moPs7LXiencNY/UKnhi0ZPWQIlSUHfc4phNVHIA+4uH5R1FVPIcS7uf0rJg==}
+  '@antelopejs/interface-core@0.5.7':
+    resolution: {integrity: sha512-XToS1Q8kbtX/c9REh9ggL6XLeZtDkkVerIddE7jkKU5KOnLuyHtDeC3nECeiRf5qjgqlR6kfbbVqsC4hWeGH6A==}
     engines: {node: '>=24'}
 
   '@antelopejs/interface-email@0.2.4':
@@ -84,13 +84,13 @@ packages:
 
 snapshots:
 
-  '@antelopejs/interface-core@0.5.6':
+  '@antelopejs/interface-core@0.5.7':
     dependencies:
       reflect-metadata: 0.2.2
 
-  '@antelopejs/interface-email@0.2.4(@antelopejs/interface-core@0.5.6)':
+  '@antelopejs/interface-email@0.2.4(@antelopejs/interface-core@0.5.7)':
     dependencies:
-      '@antelopejs/interface-core': 0.5.6
+      '@antelopejs/interface-core': 0.5.7
 
   '@isaacs/nonrecursive-glob-match@1.1.13': {}
 
