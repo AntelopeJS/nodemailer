@@ -17,6 +17,10 @@
     "type": "git",
     "url": "git+https://github.com/AntelopeJS/nodemailer.git"
   },
+  "files": [
+    "dist",
+    "!dist/test"
+  ],
   "main": "dist/index.js",
   "exports": {
     ".": {
