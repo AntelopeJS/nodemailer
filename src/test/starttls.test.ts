@@ -240,6 +240,23 @@ describe("Message the SMTP server receives", () => {
     });
   }
 
+  it("fails when an address object reaches several recipients, or a string that lists them does not", async () => {
+    await Send({
+      from: "sender@example.com",
+      to: "a@example.com, b@example.com",
+      cc: { email: "c@example.com, x@other.example" },
+      bcc: [{ email: "d@example.com, y@other.example" }],
+      subject: "One address",
+    });
+
+    assert.deepStrictEqual(recipients(), [
+      "RCPT TO:<a@example.com>",
+      "RCPT TO:<b@example.com>",
+      'RCPT TO:<"c@example.com, x"@other.example>',
+      'RCPT TO:<"d@example.com, y"@other.example>',
+    ]);
+  });
+
   function header(name: string): string | undefined {
     return server.messageLines
       .join("\n")
