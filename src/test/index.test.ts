@@ -422,13 +422,21 @@ describe("Email configuration", () => {
     }
   });
 
-  it("refuses a secure flag that is not a boolean", async () => {
-    await assert.rejects(
-      () => startModule({ config: { ...DEFAULT_CONFIG, secure: "false" } }),
-      {
-        errors: [new Error("[Email] Invalid config: secure must be a boolean")],
-      },
-    );
+  it("refuses a secure or requireTLS flag that is not a boolean", async () => {
+    for (const [key, value] of [
+      ["secure", "false"],
+      ["requireTLS", ""],
+      ["requireTLS", 0],
+    ] as const) {
+      await assert.rejects(
+        () => startModule({ config: { ...DEFAULT_CONFIG, [key]: value } }),
+        {
+          errors: [
+            new Error(`[Email] Invalid config: ${key} must be a boolean`),
+          ],
+        },
+      );
+    }
   });
 
   it("refuses a maxRequeues that is negative or not an integer", async () => {

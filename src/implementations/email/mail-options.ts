@@ -70,9 +70,7 @@ function formatAddress(address: EmailAddress): NodemailerAddress {
   if (isAddressString(address)) {
     return address;
   }
-  return address.name
-    ? { name: address.name, address: address.email }
-    : address.email;
+  return { name: address.name ?? "", address: address.email };
 }
 
 /** Nodemailer sends a message whose sender holds no address, such as a bare name, from the null sender. */

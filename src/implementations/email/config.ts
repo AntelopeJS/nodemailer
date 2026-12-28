@@ -102,7 +102,10 @@ function checkTimeouts(config: NodemailerConfig): void {
   }
 }
 
-function checkFlag(config: NodemailerConfig, key: "ethereal" | "secure"): void {
+function checkFlag(
+  config: NodemailerConfig,
+  key: "ethereal" | "requireTLS" | "secure",
+): void {
   if (!FLAGS.has(config[key])) {
     throw createConfigError(`Invalid config: ${key} must be a boolean`);
   }
@@ -120,6 +123,7 @@ export function CheckConfig(
     return;
   }
   checkFlag(config, "secure");
+  checkFlag(config, "requireTLS");
   const { maxRequeues } = config;
   if (
     maxRequeues !== undefined &&
