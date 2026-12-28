@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.2.0
+
+[compare changes](https://github.com/AntelopeJS/nodemailer/compare/v0.1.1...v0.2.0)
+
+### 🩹 Fixes
+
+- **email:** Send each template recipient their own message, and seven smaller defects ([#121](https://github.com/AntelopeJS/nodemailer/pull/121))
+- **package:** Publish only the built module ([#124](https://github.com/AntelopeJS/nodemailer/pull/124))
+- **config:** Accept only a boolean for requireTLS ([#126](https://github.com/AntelopeJS/nodemailer/pull/126))
+
+### 🏡 Chore
+
+- **deps:** Update pnpm to v10.34.10 ([#122](https://github.com/AntelopeJS/nodemailer/pull/122))
+- **deps:** Update antelopejs packages ([#123](https://github.com/AntelopeJS/nodemailer/pull/123))
+- **deps:** Update non-major dependencies ([#125](https://github.com/AntelopeJS/nodemailer/pull/125))
+
+#### ⚠️ Breaking Changes
+
+- **config:** Accept only a boolean for requireTLS ([#126](https://github.com/AntelopeJS/nodemailer/pull/126))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.1.1
 
 [compare changes](https://github.com/AntelopeJS/nodemailer/compare/v0.1.0...v0.1.1)
