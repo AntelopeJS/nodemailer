@@ -8,6 +8,7 @@ import type { NodemailerConfig } from "../implementations/email/config";
 export const SILENCE = "silence";
 export const HANG_UP = "hang up";
 export const END_OF_BODY = ".";
+export const GREETING = "greeting";
 
 function isAddressInfo(
   address: ReturnType<net.Server["address"]>,
@@ -22,6 +23,36 @@ export async function listen(server: net.Server): Promise<number> {
   const address = server.address();
   assert(isAddressInfo(address));
   return address.port;
+}
+
+export interface TcpServer {
+  port: number;
+  openConnections: () => number;
+  close: () => Promise<void>;
+}
+
+export async function startServer(
+  session: (socket: net.Socket) => void,
+): Promise<TcpServer> {
+  const sockets = new Set<net.Socket>();
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+    socket.on("error", () => socket.destroy());
+    session(socket);
+  });
+  const port = await listen(server);
+  return {
+    port,
+    openConnections: () => sockets.size,
+    close: () =>
+      new Promise<void>((resolve) => {
+        for (const socket of sockets) {
+          socket.destroy();
+        }
+        server.close(() => resolve());
+      }),
+  };
 }
 
 /** An SMTP server that gives a scripted answer to the lines that start with a key of `answers`. */
@@ -77,7 +108,7 @@ export class ScriptedServer {
       }
     };
     socket.on("error", () => socket.destroy());
-    socket.write("220 scripted.test ESMTP\r\n");
+    reply(this.answer(GREETING, "220 scripted.test ESMTP"));
     socket.on("data", (chunk) => {
       buffer += chunk.toString("latin1");
       const lines = buffer.split("\r\n");

@@ -9,16 +9,12 @@
     "releaseName": "v${version}"
   },
   "hooks": {
-    "before:init": ["pnpm lint"],
-    "after:bump": "git add CHANGELOG.md"
+    "before:init": ["pnpm lint"]
   },
   "plugins": {
-    "release-it-changelogen": {
-      "disableVersion": true
-    }
+    "release-it-changelogen": {}
   },
   "npm": {
-    "publish": true,
     "skipChecks": true
   }
 }

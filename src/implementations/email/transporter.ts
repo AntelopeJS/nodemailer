@@ -45,10 +45,6 @@ function setTransporter(nextTransporter: SMTPTransporter): void {
   transporter = nextTransporter.use("stream", reportBodySent);
 }
 
-function setDefaultFrom(nextDefaultFrom: string | undefined): void {
-  defaultFrom = nextDefaultFrom;
-}
-
 export function getTransporter(): SMTPTransporter {
   if (!transporter) {
     throw createConfigError(TRANSPORTER_NOT_INITIALIZED);
@@ -87,7 +83,7 @@ export async function initializeEtherealTransporter(): Promise<void> {
   setTransporter(
     nodemailer.createTransport(buildEtherealTransportOptions(testAccount)),
   );
-  setDefaultFrom(testAccount.user);
+  defaultFrom = testAccount.user;
   Logging.Info(`${EMAIL_PREFIX} Ethereal test account: ${testAccount.user}`);
 }
 
@@ -97,7 +93,7 @@ export function initializeStandardTransporter(
   setTransporter(
     nodemailer.createTransport(buildStandardTransportOptions(config)),
   );
-  setDefaultFrom(config.defaults?.from);
+  defaultFrom = config.defaults?.from;
 }
 
 export function closeTransporter(): void {

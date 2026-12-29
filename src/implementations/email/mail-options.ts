@@ -8,7 +8,6 @@ import type {
   Attachment,
   EmailAddress,
   EmailParams,
-  EmailPriority,
 } from "@antelopejs/interface-email";
 
 import { getDefaultFrom } from "./transporter";
@@ -62,12 +61,8 @@ export function overrideDefaults<Fields extends object>(
   return { ...own, ...defaults, ...Object.fromEntries(given) };
 }
 
-function isAddressString(address: EmailAddress): address is string {
-  return typeof address === "string";
-}
-
 function formatAddress(address: EmailAddress): NodemailerAddress {
-  if (isAddressString(address)) {
+  if (isText(address)) {
     return address;
   }
   return { name: address.name ?? "", address: address.email };
@@ -102,12 +97,12 @@ export function getFirstRecipient(to: EmailAddress | EmailAddress[]): string {
   if (!firstRecipient) {
     return UNKNOWN_RECIPIENT;
   }
-  return isAddressString(firstRecipient)
-    ? firstRecipient
-    : firstRecipient.email;
+  return isText(firstRecipient) ? firstRecipient : firstRecipient.email;
 }
 
-export function isText(value: Buffer | NodemailerAddress): value is string {
+export function isText(
+  value: Buffer | EmailAddress | NodemailerAddress,
+): value is string {
   return typeof value === "string";
 }
 
@@ -204,12 +199,6 @@ async function mapAttachment(
   };
 }
 
-function mapPriority(
-  priority: EmailPriority | undefined,
-): SendMailOptions["priority"] {
-  return priority;
-}
-
 function normalizeReferences(
   references: EmailParams["references"],
 ): string | undefined {
@@ -222,16 +211,6 @@ function normalizeReferences(
   return references;
 }
 
-function assignMailOption<Key extends keyof SendMailOptions>(
-  mailOptions: SendMailOptions,
-  key: Key,
-  value: SendMailOptions[Key] | undefined,
-): void {
-  if (value !== undefined) {
-    mailOptions[key] = value;
-  }
-}
-
 export async function buildMailOptions(
   params: EmailParams,
 ): Promise<SendMailOptions> {
@@ -241,42 +220,29 @@ export async function buildMailOptions(
   const references = normalizeReferences(params.references);
   checkText(references, "references");
 
-  const mailOptions: SendMailOptions = {
-    to: formatRequiredAddresses(params.to),
-    subject: params.subject,
-  };
-
-  const fromAddress = params.from
-    ? formatAddress(params.from)
-    : getDefaultFrom();
-  if (!fromAddress || !holdsAddress(fromAddress)) {
+  const from = params.from ? formatAddress(params.from) : getDefaultFrom();
+  if (!from || !holdsAddress(from)) {
     throw new UnsendableError(
       "The message has no sender: set from, or defaults.from in the module config",
     );
   }
 
-  assignMailOption(mailOptions, "from", fromAddress);
-  assignMailOption(mailOptions, "cc", formatOptionalAddresses(params.cc));
-  assignMailOption(mailOptions, "bcc", formatOptionalAddresses(params.bcc));
-  assignMailOption(
-    mailOptions,
-    "replyTo",
-    formatOptionalAddresses(params.replyTo),
-  );
-  assignMailOption(mailOptions, "text", params.text);
-  assignMailOption(mailOptions, "html", params.html);
-  assignMailOption(mailOptions, "priority", mapPriority(params.priority));
-  assignMailOption(mailOptions, "messageId", params.messageId);
-  assignMailOption(mailOptions, "inReplyTo", params.inReplyTo);
-  assignMailOption(mailOptions, "references", references);
-
-  if (params.attachments && params.attachments.length > 0) {
-    assignMailOption(
-      mailOptions,
-      "attachments",
-      await Promise.all(params.attachments.map(mapAttachment)),
-    );
-  }
-
-  return mailOptions;
+  return {
+    to: formatRequiredAddresses(params.to),
+    subject: params.subject,
+    from,
+    cc: formatOptionalAddresses(params.cc),
+    bcc: formatOptionalAddresses(params.bcc),
+    replyTo: formatOptionalAddresses(params.replyTo),
+    text: params.text,
+    html: params.html,
+    priority: params.priority,
+    messageId: params.messageId,
+    inReplyTo: params.inReplyTo,
+    references,
+    attachments:
+      params.attachments && params.attachments.length > 0
+        ? await Promise.all(params.attachments.map(mapAttachment))
+        : undefined,
+  };
 }

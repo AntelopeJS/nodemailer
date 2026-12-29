@@ -1,60 +1,26 @@
 import assert from "node:assert";
 import { randomUUID } from "node:crypto";
-import net from "node:net";
 import { Logging } from "@antelopejs/interface-core/logging";
 import nodemailer from "nodemailer";
 import sinon, { type SinonFakeTimers, type SinonSandbox } from "sinon";
 
 import { initTransporter, Send } from "../implementations/email";
+import { startServer, type TcpServer } from "./scripted-server";
 
 const STARTUP_BOUND_MS = 10_000;
 
-function isAddressInfo(
-  address: ReturnType<net.Server["address"]>,
-): address is net.AddressInfo {
-  return address !== null && typeof address !== "string";
-}
-
-interface SilentServer {
-  url: string;
-  close: () => Promise<void>;
-}
-
-async function startSilentServer(): Promise<SilentServer> {
-  const sockets = new Set<net.Socket>();
-  const server = net.createServer((socket) => {
-    sockets.add(socket);
-    socket.on("close", () => sockets.delete(socket));
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const address = server.address();
-  assert(isAddressInfo(address));
-  return {
-    url: `http://127.0.0.1:${address.port}`,
-    close: () =>
-      new Promise<void>((resolve) => {
-        for (const socket of sockets) {
-          socket.destroy();
-        }
-        server.close(() => resolve());
-      }),
-  };
-}
-
 describe("Ethereal account API that never answers", () => {
-  let server: SilentServer;
+  let server: TcpServer;
   let sandbox: SinonSandbox;
   let clock: SinonFakeTimers;
 
   beforeEach(async () => {
-    server = await startSilentServer();
+    server = await startServer(() => {});
     sandbox = sinon.createSandbox();
     const createTestAccount = nodemailer.createTestAccount.bind(nodemailer);
     sandbox
       .stub(nodemailer, "createTestAccount")
-      .callsFake(() => createTestAccount(server.url));
+      .callsFake(() => createTestAccount(`http://127.0.0.1:${server.port}`));
     clock = sandbox.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   });
 

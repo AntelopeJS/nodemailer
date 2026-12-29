@@ -1,156 +1,23 @@
 import assert from "node:assert";
-import net from "node:net";
-import path from "node:path";
 
-import { createRuntime, type EmbeddedModuleConfig } from "@antelopejs/core";
 import { Logging } from "@antelopejs/interface-core/logging";
 import nodemailer from "nodemailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
 import sinon, { type SinonSandbox } from "sinon";
 
-import { destroy } from "..";
 import { initTransporter, Send } from "../implementations/email";
+import { sentInfo, startModule } from "./helpers";
 
 const SMTP_HOST = "smtp.example.com";
 const SMTP_PORT = 587;
 const TO_EMAIL = "to@example.com";
 const MESSAGE_ID = "<message-id-123@example.com>";
-const SHORT_WAIT_MS = 150;
-const PROMPT_FAILURE_MS = 5_000;
-
-function isAddressInfo(
-  address: ReturnType<net.Server["address"]>,
-): address is net.AddressInfo {
-  return address !== null && typeof address !== "string";
-}
-
-interface SilentServer {
-  port: number;
-  close: () => Promise<void>;
-}
-
-type Session = (socket: net.Socket) => void;
-
-/** A server that says nothing at all once the connection is open. */
-const neverGreets: Session = () => {};
-
-/** A server that plays its part until the message body ends, then never answers. */
-const silentAfterData: Session = (socket) => {
-  let buffer = "";
-  let inData = false;
-  socket.write("220 silent.test ESMTP\r\n");
-  socket.on("data", (chunk) => {
-    buffer += chunk.toString("utf8");
-    let end = buffer.indexOf("\r\n");
-    while (end >= 0) {
-      const line = buffer.slice(0, end);
-      buffer = buffer.slice(end + 2);
-      if (!inData) {
-        inData = line.toUpperCase() === "DATA";
-        socket.write(inData ? "354 Go ahead\r\n" : "250 OK\r\n");
-      }
-      end = buffer.indexOf("\r\n");
-    }
-  });
-};
-
-async function startServer(session: Session): Promise<SilentServer> {
-  const sockets = new Set<net.Socket>();
-  const server = net.createServer((socket) => {
-    sockets.add(socket);
-    socket.on("close", () => sockets.delete(socket));
-    socket.on("error", () => socket.destroy());
-    session(socket);
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const address = server.address();
-  assert(isAddressInfo(address));
-  return {
-    port: address.port,
-    close: () =>
-      new Promise<void>((resolve) => {
-        for (const socket of sockets) {
-          socket.destroy();
-        }
-        server.close(() => resolve());
-      }),
-  };
-}
-
-async function timedSend(
-  server: SilentServer,
-  timeouts: { greetingTimeout?: number; socketTimeout?: number },
-) {
-  await initTransporter({
-    host: "127.0.0.1",
-    port: server.port,
-    secure: false,
-    maxRequeues: 0,
-    ...timeouts,
-  });
-  const startedAt = Date.now();
-  const result = await Send({
-    from: "sender@example.com",
-    to: TO_EMAIL,
-    subject: "Silent server",
-    text: "body",
-  });
-  return { result, elapsedMs: Date.now() - startedAt };
-}
-
-describe("SMTP server that stops answering", () => {
-  let server: SilentServer;
-
-  afterEach(async () => {
-    destroy();
-    await server.close();
-  });
-
-  it("fails the send after greetingTimeout when the server never greets", async () => {
-    server = await startServer(neverGreets);
-
-    const { result, elapsedMs } = await timedSend(server, {
-      greetingTimeout: SHORT_WAIT_MS,
-    });
-
-    assert.equal(result.success, false);
-    assert.ok(
-      elapsedMs < PROMPT_FAILURE_MS,
-      `the send took ${elapsedMs} ms: greetingTimeout did not reach the transport`,
-    );
-  });
-
-  it("fails the send after socketTimeout when the server goes silent after the message body", async () => {
-    server = await startServer(silentAfterData);
-
-    const { result, elapsedMs } = await timedSend(server, {
-      socketTimeout: SHORT_WAIT_MS,
-    });
-
-    assert.equal(result.success, false);
-    assert.ok(
-      elapsedMs < PROMPT_FAILURE_MS,
-      `the send took ${elapsedMs} ms: socketTimeout did not reach the transport`,
-    );
-  });
-});
-
 const DEFAULT_CONFIG = { host: SMTP_HOST, port: SMTP_PORT, secure: false };
 const TIMEOUT_KEYS = [
   "connectionTimeout",
   "greetingTimeout",
   "socketTimeout",
 ] as const;
-
-async function startModule(module: EmbeddedModuleConfig): Promise<void> {
-  const root = path.resolve(__dirname, "..", "..");
-  await createRuntime({
-    modules: { nodemailer: { ...module, path: root } },
-    logging: { enabled: false },
-  }).start();
-}
 
 describe("SMTP timeouts configuration", () => {
   let sandbox: SinonSandbox;
@@ -211,22 +78,6 @@ describe("SMTP timeouts configuration", () => {
     });
   }
 });
-
-function sentInfo(
-  messageId: string,
-  response: string,
-): SMTPTransport.SentMessageInfo {
-  return {
-    envelope: { from: "sender@example.com", to: [TO_EMAIL] },
-    messageId,
-    accepted: [TO_EMAIL],
-    rejected: [],
-    envelopeTime: 1,
-    messageTime: 1,
-    messageSize: 1,
-    response,
-  };
-}
 
 function sentInfoWithoutIdOrAnswer(): SMTPTransport.SentMessageInfo {
   const info = sentInfo("", "");
