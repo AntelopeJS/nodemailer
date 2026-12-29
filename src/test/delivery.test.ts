@@ -11,6 +11,7 @@ import sinon from "sinon";
 import { Send, SendBatch, SendTemplate } from "../implementations/email";
 import {
   END_OF_BODY,
+  GREETING,
   HANG_UP,
   SILENCE,
   useScriptedServer,
@@ -29,13 +30,17 @@ function unset(...fields: string[]): Record<string, undefined> {
 }
 
 describe("Retry advice of a failed send", () => {
-  const server = useScriptedServer({ socketTimeout: 150 });
+  const server = useScriptedServer({
+    greetingTimeout: 150,
+    socketTimeout: 150,
+  });
 
   const verdicts: [string, Record<string, string>, string, boolean][] = [
     ["a refused recipient", { "RCPT TO": "550 No user" }, "failed", false],
     ["a refused body", { [END_OF_BODY]: "554 Spam" }, "failed", false],
     ["a deferred recipient", { "RCPT TO": "451 Later" }, "failed", true],
     ["a deferred body", { [END_OF_BODY]: "451 Later" }, "failed", true],
+    ["silence before the greeting", { [GREETING]: SILENCE }, "failed", true],
     ["silence before the body", { "MAIL FROM": SILENCE }, "failed", true],
     ["silence after the body", { [END_OF_BODY]: SILENCE }, "unknown", false],
     ["a hang-up after the body", { [END_OF_BODY]: HANG_UP }, "unknown", false],

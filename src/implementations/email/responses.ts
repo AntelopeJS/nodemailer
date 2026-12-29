@@ -22,12 +22,6 @@ const REFUSED_MESSAGE_CODES = new Set(["EENVELOPE", "EMESSAGE"]);
 const TEMPLATE_NOT_SUPPORTED_MESSAGE =
   "Provider templates are not supported by nodemailer. Use inline templates instead.";
 
-interface BatchState {
-  failed: number;
-  successful: number;
-  responses: BatchEmailMessageResponse[];
-}
-
 function isString(value: unknown): value is string {
   return typeof value === "string";
 }
@@ -191,23 +185,4 @@ export function createBatchMessageResponse(
     return { ...result, index, recipient };
   }
   return { ...result, batchId: message.batchId, index, recipient };
-}
-
-export function createInitialBatchState(): BatchState {
-  return {
-    failed: 0,
-    successful: 0,
-    responses: [],
-  };
-}
-
-export function updateBatchState(
-  state: BatchState,
-  result: EmailResponse,
-): void {
-  if (result.success) {
-    state.successful += 1;
-    return;
-  }
-  state.failed += 1;
 }

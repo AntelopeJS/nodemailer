@@ -69,59 +69,12 @@ export function renderMessages(
   if (!isText(content)) {
     throw new UnsendableError("template.content must be a string");
   }
-  return personalize(params).map((message) =>
-    createTemplateEmailParams(
-      message,
-      template,
-      renderInlineTemplate(content, message.variables ?? {}),
-    ),
-  );
-}
-
-function createTemplateEmailParams(
-  params: TemplateEmailParams,
-  template: InlineTemplate,
-  renderedTemplate: string,
-): EmailParams {
-  const templateParams: EmailParams = {
-    to: params.to,
-    subject: params.subject ?? "",
-    ...(template.type === "html"
-      ? { html: renderedTemplate }
-      : { text: renderedTemplate }),
-  };
-  if (params.from) {
-    templateParams.from = params.from;
-  }
-  if (params.replyTo) {
-    templateParams.replyTo = params.replyTo;
-  }
-  if (params.cc) {
-    templateParams.cc = params.cc;
-  }
-  if (params.bcc) {
-    templateParams.bcc = params.bcc;
-  }
-  if (params.attachments) {
-    templateParams.attachments = params.attachments;
-  }
-  if (params.priority) {
-    templateParams.priority = params.priority;
-  }
-  if (params.tracking) {
-    templateParams.tracking = params.tracking;
-  }
-  if (params.tags) {
-    templateParams.tags = params.tags;
-  }
-  if (params.metadata) {
-    templateParams.metadata = params.metadata;
-  }
-  if (params.schedule) {
-    templateParams.schedule = params.schedule;
-  }
-  if (params.providerOptions) {
-    templateParams.providerOptions = params.providerOptions;
-  }
-  return templateParams;
+  return personalize(params).map((message) => {
+    const rendered = renderInlineTemplate(content, message.variables ?? {});
+    return {
+      ...message,
+      subject: message.subject ?? "",
+      ...(template.type === "html" ? { html: rendered } : { text: rendered }),
+    };
+  });
 }

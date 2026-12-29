@@ -6,8 +6,6 @@ import {
   SendTemplate,
 } from "@antelopejs/interface-email";
 
-export function construct(): void {}
-
 export async function start(): Promise<void> {
   Logging.Info("=== Email Playground ===\n");
 
@@ -80,7 +78,3 @@ export async function start(): Promise<void> {
     "Check the preview URLs above to view the emails in your browser!",
   );
 }
-
-export function destroy(): void {}
-
-export function stop(): void {}

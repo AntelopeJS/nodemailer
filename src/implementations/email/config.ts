@@ -16,7 +16,6 @@ const TIMEOUT_KEYS = [
   "socketTimeout",
 ] as const;
 const FLAGS = new Set([undefined, true, false]);
-const NO_AUTH = new Set([undefined, null, false, 0, ""]);
 
 interface NodemailerAuthConfig {
   user: string;
@@ -51,14 +50,6 @@ export interface StandardNodemailerConfig extends NodemailerConfig {
   port: number;
   ethereal?: false;
 }
-
-interface EtherealNodemailerConfig extends NodemailerConfig {
-  ethereal: true;
-}
-
-type ResolvedNodemailerConfig =
-  | StandardNodemailerConfig
-  | EtherealNodemailerConfig;
 
 export type EtherealAccount = Awaited<
   ReturnType<typeof nodemailer.createTestAccount>
@@ -149,20 +140,17 @@ export function CheckConfig(
     if (typeof auth.pass !== "string" || auth.pass === "") {
       throw createConfigError("Missing required config: auth.pass");
     }
-  } else if (!NO_AUTH.has(auth)) {
+  } else if (auth) {
     throw createConfigError("Missing required config: auth.user");
   }
 }
 
 export function validateConfig(
   config: NodemailerConfig,
-): ResolvedNodemailerConfig {
-  if (config.ethereal === true) {
-    return { ...config, ethereal: true };
-  }
-
+): StandardNodemailerConfig {
   return {
     ...config,
+    ethereal: false,
     host: ensureHost(config),
     port: ensurePort(config),
   };

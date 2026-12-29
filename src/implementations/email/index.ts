@@ -1,10 +1,10 @@
 import type {
+  BatchEmailMessageResponse,
   BatchEmailParams,
   BatchEmailResponse,
   EmailParams,
   EmailResponse,
   ProviderCapabilities,
-  ProviderFeatures,
   TemplateEmailParams,
 } from "@antelopejs/interface-email";
 
@@ -17,7 +17,6 @@ import {
 import {
   createBatchMessageResponse,
   createFailureResponse,
-  createInitialBatchState,
   createNotSupportedResponse,
   createPersonalizedResponse,
   createSuccessResponse,
@@ -26,7 +25,6 @@ import {
   logPreviewUrl,
   logRefusedRecipients,
   PROVIDER_NAME,
-  updateBatchState,
 } from "./responses";
 import { isProviderTemplate, renderMessages } from "./template";
 import {
@@ -37,12 +35,11 @@ import {
 } from "./transporter";
 
 export async function initTransporter(config: NodemailerConfig): Promise<void> {
-  const parsedConfig = validateConfig(config);
-  if (parsedConfig.ethereal === true) {
+  if (config.ethereal === true) {
     await initializeEtherealTransporter();
     return;
   }
-  initializeStandardTransporter(parsedConfig);
+  initializeStandardTransporter(validateConfig(config));
 }
 
 const UNDESCRIBABLE_ERROR_MESSAGE =
@@ -83,29 +80,31 @@ export async function SendBatch(
   params: BatchEmailParams,
 ): Promise<BatchEmailResponse> {
   const continueOnError = params.continueOnError ?? true;
-  const state = createInitialBatchState();
+  const responses: BatchEmailMessageResponse[] = [];
 
   for (const [index, message] of params.messages.entries()) {
     const mergedParams = overrideDefaults(params.defaults, message);
     const result = await Send(mergedParams);
     const recipient = getFirstRecipient(mergedParams.to);
 
-    state.responses.push(
+    responses.push(
       createBatchMessageResponse(result, message, index, recipient),
     );
-    updateBatchState(state, result);
 
     if (!result.success && !continueOnError) {
       break;
     }
   }
 
+  const successful = responses.filter(({ success }) => success).length;
+  const failed = responses.length - successful;
+
   return {
-    success: state.failed === 0,
+    success: failed === 0,
     total: params.messages.length,
-    successful: state.successful,
-    failed: state.failed,
-    responses: state.responses,
+    successful,
+    failed,
+    responses,
   };
 }
 
@@ -133,24 +132,20 @@ export async function SendTemplate(
   return createPersonalizedResponse(await SendBatch({ messages }));
 }
 
-function getProviderFeatures(): ProviderFeatures {
-  return {
-    batch: true,
-    templates: true,
-    providerTemplates: false,
-    scheduling: false,
-    openTracking: false,
-    clickTracking: false,
-    inlineAttachments: true,
-    tags: false,
-    metadata: false,
-    priority: true,
-  };
-}
-
 export function GetCapabilities(): Promise<ProviderCapabilities> {
   return Promise.resolve({
     name: PROVIDER_NAME,
-    features: getProviderFeatures(),
+    features: {
+      batch: true,
+      templates: true,
+      providerTemplates: false,
+      scheduling: false,
+      openTracking: false,
+      clickTracking: false,
+      inlineAttachments: true,
+      tags: false,
+      metadata: false,
+      priority: true,
+    },
   });
 }

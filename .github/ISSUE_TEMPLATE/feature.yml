@@ -2,13 +2,6 @@ name: Feature request
 description: Propose an improvement to an AntelopeJS project
 title: "feat: "
 body:
-  - type: input
-    id: repository
-    attributes:
-      label: Package or repository
-      description: Which AntelopeJS package or repository should change?
-    validations:
-      required: true
   - type: textarea
     id: problem
     attributes:

@@ -1,12 +1,9 @@
 import assert from "node:assert";
-import path from "node:path";
-import { createRuntime, type EmbeddedModuleConfig } from "@antelopejs/core";
 import nodemailer from "nodemailer";
 import { Logging } from "@antelopejs/interface-core/logging";
 import type { EmailParams } from "@antelopejs/interface-email";
 import sinon, { type SinonSandbox } from "sinon";
 import type { SendMailOptions } from "nodemailer";
-import type SMTPTransport from "nodemailer/lib/smtp-transport";
 
 import {
   GetCapabilities,
@@ -15,6 +12,7 @@ import {
   SendBatch,
   SendTemplate,
 } from "../implementations/email";
+import { sentInfo, startModule } from "./helpers";
 
 const SMTP_HOST = "smtp.example.com";
 const SMTP_PORT = 587;
@@ -41,20 +39,9 @@ const ETHEREAL_HOST = "smtp.ethereal.email";
 const ETHEREAL_PORT = 587;
 const SMTP_FAILURE = "SMTP unavailable";
 
-interface DefaultSenderConfig {
-  from: string;
-}
-
-interface TransportConfig {
-  host: string;
-  port: number;
-  secure: boolean;
-  defaults: DefaultSenderConfig;
-}
-
 type EtherealAccount = Awaited<ReturnType<typeof nodemailer.createTestAccount>>;
 
-const DEFAULT_CONFIG: TransportConfig = {
+const DEFAULT_CONFIG = {
   host: SMTP_HOST,
   port: SMTP_PORT,
   secure: false,
@@ -62,21 +49,6 @@ const DEFAULT_CONFIG: TransportConfig = {
     from: DEFAULT_FROM,
   },
 };
-
-function createSentMessageInfo(
-  messageId: string,
-): SMTPTransport.SentMessageInfo {
-  return {
-    envelope: { from: DEFAULT_FROM, to: [TO_EMAIL] },
-    messageId,
-    accepted: [TO_EMAIL],
-    rejected: [],
-    envelopeTime: 1,
-    messageTime: 1,
-    messageSize: 1,
-    response: "250 OK",
-  };
-}
 
 function createEtherealAccount(): EtherealAccount {
   return {
@@ -165,14 +137,6 @@ function createSendParams(): EmailParams {
 
 let sandbox: SinonSandbox;
 
-async function startModule(module: EmbeddedModuleConfig): Promise<void> {
-  const root = path.resolve(__dirname, "..", "..");
-  await createRuntime({
-    modules: { nodemailer: { ...module, path: root } },
-    logging: { enabled: false },
-  }).start();
-}
-
 function useSandbox(): void {
   beforeEach(() => {
     sandbox = sinon.createSandbox();
@@ -192,6 +156,7 @@ describe("Email interface", () => {
     assert.equal(capabilities.name, "nodemailer");
     assert.equal(capabilities.features.batch, true);
     assert.equal(capabilities.features.templates, true);
+    assert.equal(capabilities.features.providerTemplates, false);
     assert.equal(capabilities.features.scheduling, false);
     assert.equal(capabilities.features.openTracking, false);
     assert.equal(capabilities.features.clickTracking, false);
@@ -201,21 +166,9 @@ describe("Email interface", () => {
     assert.equal(capabilities.features.priority, true);
   });
 
-  it("reports provider templates as unsupported, as SendTemplate answers them", async () => {
-    const { features } = await GetCapabilities();
-    const result = await SendTemplate({
-      to: TO_EMAIL,
-      template: { id: "provider-template" },
-    });
-
-    assert.equal(result.success, false);
-    assert.equal(features.providerTemplates, false);
-    assert.equal(features.templates, true);
-  });
-
   it("sends emails with mapped nodemailer options", async () => {
     const sendMailStub = await initializeTransporterWithStubs(sandbox);
-    sendMailStub.resolves(createSentMessageInfo(MESSAGE_ID));
+    sendMailStub.resolves(sentInfo(MESSAGE_ID));
 
     const result = await Send(createSendParams());
     const options = getFirstMailOptions(sendMailStub);
@@ -256,7 +209,7 @@ describe("Email interface", () => {
 
   it("uses configured default sender when sender is missing", async () => {
     const sendMailStub = await initializeTransporterWithStubs(sandbox);
-    sendMailStub.resolves(createSentMessageInfo(MESSAGE_ID));
+    sendMailStub.resolves(sentInfo(MESSAGE_ID));
 
     await Send({
       to: TO_EMAIL,
@@ -292,7 +245,7 @@ describe("Email interface", () => {
   it("stops batch execution when continueOnError is disabled", async () => {
     const sendMailStub = await initializeTransporterWithStubs(sandbox);
     sendMailStub.onFirstCall().rejects(new Error(SMTP_FAILURE));
-    sendMailStub.onSecondCall().resolves(createSentMessageInfo(MESSAGE_ID));
+    sendMailStub.onSecondCall().resolves(sentInfo(MESSAGE_ID));
 
     const result = await SendBatch({
       continueOnError: false,
@@ -324,7 +277,7 @@ describe("Email interface", () => {
 
   it("renders inline templates before sending", async () => {
     const sendMailStub = await initializeTransporterWithStubs(sandbox);
-    sendMailStub.resolves(createSentMessageInfo(MESSAGE_ID));
+    sendMailStub.resolves(sentInfo(MESSAGE_ID));
 
     const result = await SendTemplate({
       to: TO_EMAIL,
@@ -346,7 +299,7 @@ describe("Email interface", () => {
 
   it("returns NOT_SUPPORTED for provider templates", async () => {
     const sendMailStub = await initializeTransporterWithStubs(sandbox);
-    sendMailStub.resolves(createSentMessageInfo(MESSAGE_ID));
+    sendMailStub.resolves(sentInfo(MESSAGE_ID));
 
     const result = await SendTemplate({
       to: TO_EMAIL,
@@ -364,7 +317,7 @@ describe("Email interface", () => {
   it("initializes ethereal transporter when configured", async () => {
     const { sendMail: sendMailStub, createTransport: createTransportStub } =
       stubTransport(sandbox);
-    sendMailStub.resolves(createSentMessageInfo(MESSAGE_ID));
+    sendMailStub.resolves(sentInfo(MESSAGE_ID));
     sandbox
       .stub(nodemailer, "createTestAccount")
       .resolves(createEtherealAccount());
@@ -498,7 +451,7 @@ describe("Inline templates", () => {
 
   it("renders nested variables as JSON, as the brevo implementation does", async () => {
     const sendMailStub = await initializeTransporterWithStubs(sandbox);
-    sendMailStub.resolves(createSentMessageInfo(MESSAGE_ID));
+    sendMailStub.resolves(sentInfo(MESSAGE_ID));
 
     await SendTemplate({
       to: TO_EMAIL,
@@ -510,60 +463,48 @@ describe("Inline templates", () => {
     assert.equal(getFirstMailOptions(sendMailStub).text, '{"id":7} ["a","b"] ');
   });
 
-  it("matches variable names literally and inserts values verbatim", async () => {
+  it("delegates placeholder matching to interface-email", async () => {
     const sendMailStub = await initializeTransporterWithStubs(sandbox);
-    sendMailStub.resolves(createSentMessageInfo(MESSAGE_ID));
+    sendMailStub.resolves(sentInfo(MESSAGE_ID));
 
     await SendTemplate({
       to: TO_EMAIL,
       subject: SUBJECT,
       template: {
         type: "text",
-        content:
-          "{{ price }} | {{ aXb }} | {{ a.b }} | {{ first }} | {{ constructor }}",
+        content: "{{ a.b }} | {{ aXb }} | {{ (x }} | {{ price }}",
       },
-      variables: {
-        price: "$& off",
-        "a.b": "dot",
-        first: "{{ second }}",
-        second: "leaked",
-      },
+      variables: { "a.b": "dot", "(x": 1, price: "$&" },
     });
 
     assert.equal(
       getFirstMailOptions(sendMailStub).text,
-      "$& off | {{ aXb }} | dot | {{ second }} | {{ constructor }}",
+      "dot | {{ aXb }} | 1 | $&",
     );
   });
 
-  it("resolves when a variable name is not a valid regular expression", async () => {
+  it("forwards optional email fields and defaults missing subject", async () => {
     const sendMailStub = await initializeTransporterWithStubs(sandbox);
-    sendMailStub.resolves(createSentMessageInfo(MESSAGE_ID));
+    sendMailStub.resolves(sentInfo(MESSAGE_ID));
 
-    const result = await SendTemplate({
+    await SendTemplate({
       to: TO_EMAIL,
-      subject: SUBJECT,
-      template: { type: "text", content: "{{ (x }}" },
-      variables: { "(x": 1 },
+      from: FROM_EMAIL,
+      cc: CC_EMAIL,
+      bcc: BCC_EMAIL,
+      replyTo: REPLY_TO_EMAIL,
+      priority: "low",
+      attachments: [{ filename: "a.txt", content: Buffer.from("ok") }],
+      template: { type: "text", content: "Hello" },
     });
 
-    assert.equal(result.success, true);
-    assert.equal(getFirstMailOptions(sendMailStub).text, "1");
-  });
-
-  it("resolves promptly when a placeholder is never closed", async () => {
-    const sendMailStub = await initializeTransporterWithStubs(sandbox);
-    sendMailStub.resolves(createSentMessageInfo(MESSAGE_ID));
-    const content = `{{${" ".repeat(5000)}`;
-
-    const result = await SendTemplate({
-      to: TO_EMAIL,
-      subject: SUBJECT,
-      template: { type: "text", content },
-      variables: { name: "Antelope" },
-    });
-
-    assert.equal(result.success, true);
-    assert.equal(getFirstMailOptions(sendMailStub).text, content);
+    const options = getFirstMailOptions(sendMailStub);
+    assert.equal(options.subject, "");
+    assert.equal(options.from, FROM_EMAIL);
+    assert.equal(options.cc, CC_EMAIL);
+    assert.equal(options.bcc, BCC_EMAIL);
+    assert.equal(options.replyTo, REPLY_TO_EMAIL);
+    assert.equal(options.priority, "low");
+    assert.equal(options.attachments?.length, 1);
   });
 });
